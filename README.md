@@ -2,6 +2,8 @@
 
 Un prototype de jeu de stratégie 4X au tour par tour inspiré des mécaniques et de l'esthétique classique de **Sid Meier's Civilization II (1996)**.
 
+![Aperçu du jeu et de la carte](Map.png)
+
 ---
 
 ## 🚀 Démarrage Rapide
