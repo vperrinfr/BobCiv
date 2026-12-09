@@ -1,25 +1,122 @@
 /**
- * Civilization II Authentic Canvas Renderer
- * Faithfully recreating the retro 16-bit Civ II aesthetic:
- * Painterly terrain textures, organic coastlines, dense forests, 3D snowy mountains,
- * Ziggurat & Clay-brick cities with [Pop] green boxes, irrigation canal grids, and dirt roads.
+ * Civilization II Authentic 2.5D Isometric Canvas Renderer
+ * Faithfully recreating the retro 16-bit Civ II perspective & aesthetic:
+ * 2.5D Isometric hexagonal prisms, extruded rock cliffs with shaded strata,
+ * multi-tiered 3D forest canopies, shaded relief hills, 3D alpine snowy peaks,
+ * sand dunes, rolling coastlines, clay-brick ziggurat cities, and heraldic unit shields.
  */
 
-const HEX_RADIUS = 42;
-const HEX_WIDTH = Math.sqrt(3) * HEX_RADIUS;
-const HEX_HEIGHT = 2 * HEX_RADIUS;
+const ISO_HEX_RX = 44;
+const ISO_HEX_RY = 25;
+const HEX_WIDTH = Math.sqrt(3) * ISO_HEX_RX; // ~76.2px
+const HEX_HEIGHT = 2 * ISO_HEX_RY;          // 50px
 
-function hexToPixel(col, row) {
-  const x = col * HEX_WIDTH + (row % 2 ? HEX_WIDTH / 2 : 0);
-  const y = row * (HEX_HEIGHT * 0.75);
-  return { x, y };
+/**
+ * Returns the 2.5D vertical relief extrusion in pixels for a given tile.
+ */
+function getTileElevation(tile) {
+  if (!tile) return 0;
+  const key = tile.biomeKey || (tile.biome ? tile.biome.id : 'PLAINS');
+  if (key === 'OCEAN') return 0;
+  if (key === 'COAST') return 3;
+  if (key === 'PLAINS' || key === 'GRASSLAND' || key === 'DESERT' || key === 'FOREST') return 10;
+  if (key === 'HILLS') return 26;
+  if (key === 'MOUNTAIN') return 48;
+  return 10;
 }
 
-function pixelToHex(px, py, cols = 16, rows = 14) {
+/**
+ * Projects a grid coordinate (col, row) into 2.5D isometric screen coordinates.
+ */
+function hexToPixel(col, row, elevation = 0) {
+  const isOdd = row % 2 !== 0;
+  const x = col * HEX_WIDTH + (isOdd ? HEX_WIDTH / 2 : 0);
+  const y = row * (HEX_HEIGHT * 0.72) - elevation;
+  return { x, y, baseX: x, baseY: y + elevation };
+}
+
+/**
+ * Computes the 6 vertices of a squashed isometric hexagon.
+ */
+function getIsoHexPoints(cx, cy, rx = ISO_HEX_RX, ry = ISO_HEX_RY) {
+  return [
+    { x: cx + rx, y: cy },                         // 0: Est (Droite)
+    { x: cx + rx * 0.5, y: cy + ry * 0.866 },      // 1: Sud-Est (Bas-Droit)
+    { x: cx - rx * 0.5, y: cy + ry * 0.866 },      // 2: Sud-Ouest (Bas-Gauche)
+    { x: cx - rx, y: cy },                         // 3: Ouest (Gauche)
+    { x: cx - rx * 0.5, y: cy - ry * 0.866 },      // 4: Nord-Ouest (Haut-Gauche)
+    { x: cx + rx * 0.5, y: cy - ry * 0.866 }       // 5: Nord-Est (Haut-Droit)
+  ];
+}
+
+/**
+ * Draws a flat squashed isometric hexagon.
+ */
+function drawIsoHexagon(ctx, cx, cy, rx, ry, fillColor, strokeColor, strokeWidth = 1) {
+  const pts = getIsoHexPoints(cx, cy, rx, ry);
+  ctx.beginPath();
+  ctx.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < 6; i++) {
+    ctx.lineTo(pts[i].x, pts[i].y);
+  }
+  ctx.closePath();
+
+  if (fillColor) {
+    ctx.fillStyle = fillColor;
+    ctx.fill();
+  }
+  if (strokeColor) {
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = strokeWidth;
+    ctx.stroke();
+  }
+}
+
+/**
+ * Tests if a point (px, py) lies inside an isometric hexagon.
+ */
+function isPointInIsoHex(px, py, cx, cy, rx = ISO_HEX_RX, ry = ISO_HEX_RY) {
+  const dx = Math.abs(px - cx);
+  const dy = Math.abs(py - cy);
+  if (dx > rx || dy > ry) return false;
+  return (2 * ry * dx + rx * dy) <= (2 * rx * ry);
+}
+
+/**
+ * 2.5D Isometric Raycasting / Mouse picking with summit priority (Painter's order inversion).
+ */
+function pixelToHex(px, py, gridOrCols, maybeCols, maybeRows) {
+  let grid = null;
+  let cols = 16, rows = 14;
+
+  if (Array.isArray(gridOrCols)) {
+    grid = gridOrCols;
+    rows = grid.length;
+    cols = grid[0] ? grid[0].length : 16;
+  } else if (typeof gridOrCols === 'number') {
+    cols = gridOrCols;
+    rows = typeof maybeCols === 'number' ? maybeCols : 14;
+  }
+
+  // Front-to-back testing (from southern foreground to northern background)
+  for (let r = rows - 1; r >= 0; r--) {
+    for (let c = cols - 1; c >= 0; c--) {
+      const tile = grid && grid[r] ? grid[r][c] : null;
+      const elev = getTileElevation(tile);
+      const { x, y } = hexToPixel(c, r, elev);
+      if (isPointInIsoHex(px, py, x, y, ISO_HEX_RX, ISO_HEX_RY)) {
+        return { col: c, row: r };
+      }
+    }
+  }
+
+  // Fallback to Euclidean closest distance
   let closestCol = 0, closestRow = 0, minDist = Infinity;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
-      const { x, y } = hexToPixel(c, r);
+      const tile = grid && grid[r] ? grid[r][c] : null;
+      const elev = getTileElevation(tile);
+      const { x, y } = hexToPixel(c, r, elev);
       const dist = Math.hypot(px - x, py - y);
       if (dist < minDist) {
         minDist = dist;
@@ -70,28 +167,6 @@ function getFactionColor(factionId, state) {
   return '#e67e22';
 }
 
-function drawHexagon(ctx, x, y, radius, fillColor, strokeColor, strokeWidth = 1) {
-  ctx.beginPath();
-  for (let i = 0; i < 6; i++) {
-    const angle = (Math.PI / 3) * i + (Math.PI / 6);
-    const hx = x + radius * Math.cos(angle);
-    const hy = y + radius * Math.sin(angle);
-    if (i === 0) ctx.moveTo(hx, hy);
-    else ctx.lineTo(hx, hy);
-  }
-  ctx.closePath();
-
-  if (fillColor) {
-    ctx.fillStyle = fillColor;
-    ctx.fill();
-  }
-  if (strokeColor) {
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = strokeWidth;
-    ctx.stroke();
-  }
-}
-
 function shadeColor(color, percent) {
   let num = parseInt(color.replace("#",""),16),
   amt = Math.round(2.55 * percent),
@@ -107,8 +182,97 @@ function tileNoise(c, r, offset = 0) {
   return n - Math.floor(n);
 }
 
+/**
+ * 🧱 2.5D PRISM EXTRUSION (FALAISES & STRATES GÉOLOGIQUES EN PERSPECTIVE)
+ * Dessine les faces verticales sud-ouest, sud et sud-est avec ombrage directionnel et strates rocheuses.
+ */
+function drawIsoPrismSides(ctx, cx, cy, rx, ry, elevation, isDimmed, biomeKey) {
+  if (elevation <= 0) return;
+  const topPts = getIsoHexPoints(cx, cy, rx, ry);
+  const botPts = topPts.map(p => ({ x: p.x, y: p.y + elevation }));
+
+  // Cliff Palette based on biome
+  let leftColor = '#1c140d';    // Ombre profonde ouest / sud-ouest
+  let midColor = '#2e2014';     // Teinte médiane sud
+  let rightColor = '#422f1e';   // Face sud-est illuminée
+
+  if (biomeKey === 'MOUNTAIN') {
+    leftColor = isDimmed ? '#161a22' : '#282f3b';
+    midColor = isDimmed ? '#202632' : '#3e4859';
+    rightColor = isDimmed ? '#2e3746' : '#57647a';
+  } else if (biomeKey === 'HILLS') {
+    leftColor = isDimmed ? '#22160b' : '#3d2a14';
+    midColor = isDimmed ? '#301f0f' : '#5c3f1e';
+    rightColor = isDimmed ? '#3e2914' : '#785328';
+  } else if (biomeKey === 'DESERT') {
+    leftColor = isDimmed ? '#33240c' : '#6b4c1a';
+    midColor = isDimmed ? '#453210' : '#8c6322';
+    rightColor = isDimmed ? '#573f14' : '#ad7b2a';
+  } else {
+    if (isDimmed) {
+      leftColor = '#110d08';
+      midColor = '#1b140d';
+      rightColor = '#281d13';
+    }
+  }
+
+  // 1. Left cliff face: polygon [topPts[3], topPts[2], botPts[2], botPts[3]]
+  ctx.fillStyle = leftColor;
+  ctx.beginPath();
+  ctx.moveTo(topPts[3].x, topPts[3].y);
+  ctx.lineTo(topPts[2].x, topPts[2].y);
+  ctx.lineTo(botPts[2].x, botPts[2].y);
+  ctx.lineTo(botPts[3].x, botPts[3].y);
+  ctx.closePath();
+  ctx.fill();
+
+  // 2. Center cliff face: polygon [topPts[2], topPts[1], botPts[1], botPts[2]]
+  ctx.fillStyle = midColor;
+  ctx.beginPath();
+  ctx.moveTo(topPts[2].x, topPts[2].y);
+  ctx.lineTo(topPts[1].x, topPts[1].y);
+  ctx.lineTo(botPts[1].x, botPts[1].y);
+  ctx.lineTo(botPts[2].x, botPts[2].y);
+  ctx.closePath();
+  ctx.fill();
+
+  // 3. Right cliff face: polygon [topPts[1], topPts[0], botPts[0], botPts[1]]
+  ctx.fillStyle = rightColor;
+  ctx.beginPath();
+  ctx.moveTo(topPts[1].x, topPts[1].y);
+  ctx.lineTo(topPts[0].x, topPts[0].y);
+  ctx.lineTo(botPts[0].x, botPts[0].y);
+  ctx.lineTo(botPts[1].x, botPts[1].y);
+  ctx.closePath();
+  ctx.fill();
+
+  // 4. Horizontal rock strata lines
+  ctx.strokeStyle = isDimmed ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.32)';
+  ctx.lineWidth = 1;
+  const numStrata = Math.max(1, Math.floor(elevation / 7));
+  for (let s = 1; s <= numStrata; s++) {
+    const yOff = (elevation / (numStrata + 1)) * s;
+    ctx.beginPath();
+    ctx.moveTo(topPts[3].x, topPts[3].y + yOff);
+    ctx.lineTo(topPts[2].x, topPts[2].y + yOff);
+    ctx.lineTo(topPts[1].x, topPts[1].y + yOff);
+    ctx.lineTo(topPts[0].x, topPts[0].y + yOff);
+    ctx.stroke();
+  }
+
+  // 5. Crisp bottom outline
+  ctx.strokeStyle = isDimmed ? '#060503' : '#140e08';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(botPts[3].x, botPts[3].y);
+  ctx.lineTo(botPts[2].x, botPts[2].y);
+  ctx.lineTo(botPts[1].x, botPts[1].y);
+  ctx.lineTo(botPts[0].x, botPts[0].y);
+  ctx.stroke();
+}
+
 /* ==========================================================================
-   MAIN WORLD RENDERER
+   MAIN 2.5D ISOMETRIC WORLD RENDERER (PAINTER'S ALGORITHM DEPTH SORTING)
    ========================================================================== */
 
 function renderWorld(ctx, state, camera, selectedTile, selectedUnit, reachableTiles, attackableTargets) {
@@ -121,27 +285,42 @@ function renderWorld(ctx, state, camera, selectedTile, selectedUnit, reachableTi
   ctx.save();
   ctx.translate(camera.x, camera.y);
 
-  // 1. Draw Hexagonal Grid with Civ II Organic Textures
+  // Traverse in depth-sorted order (Top/North to Bottom/South)
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const tile = grid[r][c];
       const fog = fogMap ? fogMap[r][c] : 2;
-      const { x, y } = hexToPixel(c, r);
+      const elevation = getTileElevation(tile);
+      const { x, y, baseX, baseY } = hexToPixel(c, r, elevation);
 
-      // Deep unexplored pitch black
+      // Deep unexplored pitch black 2.5D prism
       if (fog === 0) {
-        drawHexagon(ctx, x, y, HEX_RADIUS, '#000000', '#000000', 1);
+        drawIsoPrismSides(ctx, x, y, ISO_HEX_RX, ISO_HEX_RY, elevation, true, tile.biomeKey);
+        drawIsoHexagon(ctx, x, y, ISO_HEX_RX, ISO_HEX_RY, '#000000', '#0a0a0a', 1);
         continue;
       }
 
-      // Base terrain painterly fill
-      drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows);
+      const isDimmed = fog === 1;
 
-      // Connected Roads (Winding dirt tracks - reddish-brown with organic junctions)
+      // 1. Drop shadow beneath elevated terrain prism
+      if (elevation > 0) {
+        ctx.fillStyle = 'rgba(10, 8, 5, 0.42)';
+        ctx.beginPath();
+        ctx.ellipse(baseX, baseY + 6, ISO_HEX_RX * 0.95, ISO_HEX_RY * 0.65, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 2. Extruded vertical cliff faces (Falaises 3D)
+      drawIsoPrismSides(ctx, x, y, ISO_HEX_RX, ISO_HEX_RY, elevation, isDimmed, tile.biomeKey);
+
+      // 3. Top isometric surface painterly base
+      drawCiv2IsoTileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows);
+
+      // 4. Roads (Connected 2.5D dirt tracks connecting elevated tiles)
       if (tile.hasRoad && fog > 0) {
         ctx.save();
-        ctx.strokeStyle = '#8a4c28';
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = isDimmed ? '#4c2b18' : '#8a4c28';
+        ctx.lineWidth = 3.2;
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
 
@@ -150,156 +329,142 @@ function renderWorld(ctx, state, camera, selectedTile, selectedUnit, reachableTi
           const nTile = grid[nc.row][nc.col];
           const nFog = fogMap ? fogMap[nc.row][nc.col] : 2;
           if (nTile && (nTile.hasRoad || nTile.cityId) && nFog > 0) {
-            const nPos = hexToPixel(nc.col, nc.row);
+            const nElev = getTileElevation(nTile);
+            const nPos = hexToPixel(nc.col, nc.row, nElev);
+
             ctx.beginPath();
             ctx.moveTo(x, y);
             ctx.lineTo((x + nPos.x) / 2, (y + nPos.y) / 2);
             ctx.stroke();
 
-            // Inner lighter track
-            ctx.strokeStyle = '#b06a3e';
-            ctx.lineWidth = 1.5;
+            // Inner light gravel highlight
+            ctx.strokeStyle = isDimmed ? '#623d24' : '#b06a3e';
+            ctx.lineWidth = 1.4;
             ctx.beginPath();
             ctx.moveTo(x, y);
             ctx.lineTo((x + nPos.x) / 2, (y + nPos.y) / 2);
             ctx.stroke();
-            ctx.strokeStyle = '#8a4c28';
-            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = isDimmed ? '#4c2b18' : '#8a4c28';
+            ctx.lineWidth = 3.2;
           }
         }
 
-        // Center junction node
-        ctx.fillStyle = '#8a4c28';
+        // Center junction hub
+        ctx.fillStyle = isDimmed ? '#4c2b18' : '#8a4c28';
         ctx.beginPath();
-        ctx.arc(x, y, 3, 0, Math.PI * 2);
+        ctx.arc(x, y, 2.5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // Irrigation (Authentic Civ II blue canal mesh across the tile)
+      // 5. Irrigation (Civ II Blue canal grid)
       if (tile.hasIrrigation && fog > 0) {
         ctx.save();
-        ctx.strokeStyle = '#3498db';
-        ctx.lineWidth = 1.2;
-        // Diagonal criss-cross canals
+        ctx.strokeStyle = isDimmed ? '#1e4868' : '#3498db';
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
-        ctx.moveTo(x - 18, y - 10); ctx.lineTo(x + 18, y + 10);
-        ctx.moveTo(x - 18, y + 10); ctx.lineTo(x + 18, y - 10);
-        ctx.moveTo(x - 10, y - 18); ctx.lineTo(x + 10, y + 18);
-        ctx.moveTo(x - 10, y + 18); ctx.lineTo(x + 10, y - 18);
+        ctx.moveTo(x - 16, y - 6); ctx.lineTo(x + 16, y + 6);
+        ctx.moveTo(x - 16, y + 6); ctx.lineTo(x + 16, y - 6);
         ctx.stroke();
 
-        // Lush green crop squares
-        ctx.fillStyle = '#4ade80';
-        ctx.fillRect(x - 8, y - 4, 4, 4);
-        ctx.fillRect(x + 4, y + 2, 4, 4);
-        ctx.fillRect(x - 3, y + 8, 4, 3);
-        ctx.fillRect(x + 5, y - 9, 3, 4);
+        ctx.fillStyle = isDimmed ? '#246b38' : '#4ade80';
+        ctx.fillRect(x - 7, y - 3, 3.5, 3);
+        ctx.fillRect(x + 4, y + 1, 3.5, 3);
         ctx.restore();
       }
 
-      // Mine (Scaffolding & mine entrance in hills)
+      // 6. Mine (2.5D Timber mine shaft in hills)
       if (tile.hasMine && fog > 0) {
-        drawCiv2MineShaft(ctx, x, y, fog === 1);
+        drawCiv2MineShaft(ctx, x, y, isDimmed);
       }
 
-      // Territory border (Dotted heraldic boundary)
+      // 7. Territory heraldic boundary
       if (tile.owner && fog > 0) {
         const factionColor = getFactionColor(tile.owner, state);
         ctx.save();
         ctx.setLineDash([4, 3]);
-        drawHexagon(ctx, x, y, HEX_RADIUS - 3, null, factionColor, 2);
+        drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 3, ISO_HEX_RY - 2, null, factionColor, 2);
         ctx.restore();
       }
 
-      // Goody Huts / Tribal Villages (Civ II ancient ruins & huts)
+      // 8. Goody Huts / Tribal Villages
       if (tile.hasHut && fog > 0) {
-        drawCiv2GoodyHut(ctx, x, y, fog === 1);
+        drawCiv2GoodyHut(ctx, x, y, isDimmed);
       }
 
-      // Special Resources (Whale, Bison, Wheat, Fish)
+      // 9. Special Resources
       if (tile.resource && fog > 0) {
-        drawCiv2Resource(ctx, x, y, tile.resource, fog === 1);
+        drawCiv2Resource(ctx, x, y, tile.resource, isDimmed);
       }
 
-      // Movement highlights
+      // 10. Movement and attack highlights
       if (reachableTiles && reachableTiles.some(t => t.col === c && t.row === r)) {
-        drawHexagon(ctx, x, y, HEX_RADIUS - 2, 'rgba(46, 204, 113, 0.35)', '#2ecc71', 2.5);
+        drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 2, ISO_HEX_RY - 1.5, 'rgba(46, 204, 113, 0.35)', '#2ecc71', 2.5);
       }
       if (attackableTargets && attackableTargets.some(t => t.col === c && t.row === r)) {
-        drawHexagon(ctx, x, y, HEX_RADIUS - 2, 'rgba(231, 76, 60, 0.45)', '#e74c3c', 2.5);
+        drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 2, ISO_HEX_RY - 1.5, 'rgba(231, 76, 60, 0.45)', '#e74c3c', 2.5);
       }
 
-      // Selection ring
+      // 11. Selection ring
       if (selectedTile && selectedTile.col === c && selectedTile.row === r) {
-        drawHexagon(ctx, x, y, HEX_RADIUS - 2, null, '#f1c40f', 3);
+        drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 2, ISO_HEX_RY - 1.5, null, '#f1c40f', 3);
       }
-    }
-  }
 
-  // 2. Draw Cities (Historical Civilization II illustration style)
-  for (const city of cities) {
-    const fog = fogMap ? fogMap[city.row][city.col] : 2;
-    if (fog === 0) continue;
+      // 12. City on this tile (Draw at elevated 2.5D position)
+      const cityOnTile = cities ? cities.find(ct => ct.col === c && ct.row === r) : null;
+      if (cityOnTile && fog > 0) {
+        const factionColor = getFactionColor(cityOnTile.factionId, state);
+        drawCiv2CityBuilding(ctx, x, y, cityOnTile, factionColor);
+        drawCiv2CityLabel(ctx, x, y, cityOnTile, factionColor);
+      }
 
-    const { x, y } = hexToPixel(city.col, city.row);
-    const factionColor = getFactionColor(city.factionId, state);
+      // 13. Unit on this tile (Draw with 2.5D heraldic shield and depth shadow)
+      const unitOnTile = units ? units.find(u => u.col === c && u.row === r) : null;
+      if (unitOnTile && (fog === 2 || unitOnTile.factionId === 'player')) {
+        const factionColor = getFactionColor(unitOnTile.factionId, state);
 
-    // City Building illustration (Ziggurat / Clay-brick citadel)
-    drawCiv2CityBuilding(ctx, x, y, city, factionColor);
+        // Selection glow
+        if (selectedUnit && selectedUnit.id === unitOnTile.id) {
+          ctx.beginPath();
+          ctx.arc(x, y + 4, 20, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(243, 156, 18, 0.45)';
+          ctx.fill();
+          ctx.strokeStyle = '#f1c40f';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
 
-    // City Name & Pop Label (Authentic Civ II style)
-    drawCiv2CityLabel(ctx, x, y, city, factionColor);
-  }
+        // Faction Heraldic Shield
+        drawHeraldicShield(ctx, x, y + 2, factionColor);
 
-  // 3. Draw Units with Authentic Heraldic Shields
-  for (const unit of units) {
-    const fog = fogMap ? fogMap[unit.row][unit.col] : 2;
-    if (fog !== 2 && unit.factionId !== 'player') continue;
+        // Unit Symbol
+        ctx.font = '15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(unitOnTile.symbol, x, y + 3);
 
-    const { x, y } = hexToPixel(unit.col, unit.row);
-    const factionColor = getFactionColor(unit.factionId, state);
+        // Movement status pip
+        if (unitOnTile.factionId === 'player') {
+          ctx.beginPath();
+          ctx.arc(x + 10, y - 8, 4, 0, Math.PI * 2);
+          ctx.fillStyle = unitOnTile.moves > 0 ? '#2ecc71' : '#7f8c8d';
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
 
-    // Selection aura
-    if (selectedUnit && selectedUnit.id === unit.id) {
-      ctx.beginPath();
-      ctx.arc(x, y + 6, 22, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(243, 156, 18, 0.45)';
-      ctx.fill();
-      ctx.strokeStyle = '#f1c40f';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-    }
-
-    // Heraldic Shield with Civ II unit icon
-    drawHeraldicShield(ctx, x, y + 4, factionColor);
-
-    // Unit icon
-    ctx.font = '15px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(unit.symbol, x, y + 5);
-
-    // Movement status dot
-    if (unit.factionId === 'player') {
-      ctx.beginPath();
-      ctx.arc(x + 11, y - 6, 4.5, 0, Math.PI * 2);
-      ctx.fillStyle = unit.moves > 0 ? '#2ecc71' : '#7f8c8d';
-      ctx.fill();
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 1;
-      ctx.stroke();
-    }
-
-    // Health bar
-    if (unit.hp < unit.maxHp) {
-      ctx.fillStyle = '#7f1d1d';
-      ctx.fillRect(x - 14, y + 21, 28, 4);
-      ctx.fillStyle = '#22c55e';
-      ctx.fillRect(x - 14, y + 21, (unit.hp / unit.maxHp) * 28, 4);
-      ctx.strokeStyle = '#000';
-      ctx.lineWidth = 0.5;
-      ctx.strokeRect(x - 14, y + 21, 28, 4);
+        // Health bar
+        if (unitOnTile.hp < unitOnTile.maxHp) {
+          ctx.fillStyle = '#7f1d1d';
+          ctx.fillRect(x - 14, y + 18, 28, 4);
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(x - 14, y + 18, (unitOnTile.hp / unitOnTile.maxHp) * 28, 4);
+          ctx.strokeStyle = '#000';
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(x - 14, y + 18, 28, 4);
+        }
+      }
     }
   }
 
@@ -307,13 +472,12 @@ function renderWorld(ctx, state, camera, selectedTile, selectedUnit, reachableTi
 }
 
 /* ==========================================================================
-   TERRAIN PAINTERLY ENGINE (CIVILIZATION II STYLE)
+   2.5D ISOMETRIC TERRAIN PAINTERLY ENGINE
    ========================================================================== */
 
-function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
+function drawCiv2IsoTileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
   const isDimmed = fog === 1;
 
-  // 16-Bit Retro Color Palette with authentic Civilization II hues
   let baseColor = '#3a8826'; // Grassland
   if (tile.biomeKey === 'OCEAN') baseColor = '#162e78';
   else if (tile.biomeKey === 'COAST') baseColor = '#2562b8';
@@ -326,17 +490,13 @@ function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
 
   if (isDimmed) baseColor = shadeColor(baseColor, -45);
 
-  // Draw Base Hexagon with crisp border
-  drawHexagon(ctx, x, y, HEX_RADIUS, baseColor, isDimmed ? '#0c1218' : '#1a2a1c', 1);
+  // Top isometric hexagon face with crisp border
+  drawIsoHexagon(ctx, x, y, ISO_HEX_RX, ISO_HEX_RY, baseColor, isDimmed ? '#0c1218' : '#1a2a1c', 1);
 
-  // =========================================================================
-  // 1. DÉGRADÉS DE CÔTES MARITIMES & VAGUES (OCEAN & COAST)
-  // =========================================================================
+  // 1. Ocean & Coast wavelets
   if (tile.biomeKey === 'OCEAN' || tile.biomeKey === 'COAST') {
     ctx.save();
-    
-    // Shimmering oceanic depth gradient
-    const seaGrad = ctx.createRadialGradient(x, y, 4, x, y, HEX_RADIUS);
+    const seaGrad = ctx.createRadialGradient(x, y, 3, x, y, ISO_HEX_RX);
     if (tile.biomeKey === 'COAST') {
       seaGrad.addColorStop(0, isDimmed ? '#1a3d6e' : '#327ac9');
       seaGrad.addColorStop(1, isDimmed ? '#122c54' : '#1e549e');
@@ -344,47 +504,26 @@ function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
       seaGrad.addColorStop(0, isDimmed ? '#0e1f4d' : '#1a3688');
       seaGrad.addColorStop(1, isDimmed ? '#081333' : '#10225e');
     }
-    ctx.fillStyle = seaGrad;
-    drawHexagon(ctx, x, y, HEX_RADIUS - 1, seaGrad, null);
+    drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 0.5, ISO_HEX_RY - 0.5, seaGrad, null);
 
-    // 16-bit rhythmic seafoam waves and turquoise crests
+    // Seafoam ripples
     const waveOff = tileNoise(c, r);
-    ctx.strokeStyle = isDimmed ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.32)';
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = isDimmed ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.30)';
+    ctx.lineWidth = 1.2;
 
-    // Wave 1
     ctx.beginPath();
-    ctx.arc(x - 12 + waveOff * 8, y - 8, 8, 0.15, Math.PI - 0.15);
+    ctx.arc(x - 10 + waveOff * 6, y - 4, 7, 0.15, Math.PI - 0.15);
     ctx.stroke();
 
-    // Wave 2
     ctx.beginPath();
-    ctx.arc(x + 4 - waveOff * 6, y + 6, 9, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-
-    // Secondary turquoise wavelet
-    ctx.strokeStyle = isDimmed ? 'rgba(100,200,255,0.06)' : 'rgba(120,225,255,0.25)';
-    ctx.beginPath();
-    ctx.arc(x - 2 + waveOff * 4, y + 14, 6, 0.2, Math.PI - 0.2);
-    ctx.stroke();
-
-    // Darker swell shadow under crest
-    ctx.strokeStyle = isDimmed ? 'rgba(0,0,0,0.2)' : 'rgba(10, 20, 60, 0.38)';
-    ctx.lineWidth = 1.1;
-    ctx.beginPath();
-    ctx.arc(x - 12 + waveOff * 8, y - 6, 8, 0.15, Math.PI - 0.15);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(x + 4 - waveOff * 6, y + 8, 9, 0.15, Math.PI - 0.15);
+    ctx.arc(x + 3 - waveOff * 5, y + 4, 8, 0.15, Math.PI - 0.15);
     ctx.stroke();
 
     ctx.restore();
     return;
   }
 
-  // =========================================================================
-  // 2. FRANGES CÔTIÈRES & PLAGES DORÉES (COASTAL BEACHES)
-  // =========================================================================
+  // 2. Coastal beach fringes
   const neighbors = getHexNeighborsCoords(c, r, cols, rows);
   const touchesWater = neighbors.some(n => {
     const nt = grid[n.row][n.col];
@@ -393,22 +532,12 @@ function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
 
   if (touchesWater) {
     ctx.save();
-    // Soft sand beach contour blending into water
     const beachColor = isDimmed ? '#624f2a' : '#d8bf74';
-    ctx.strokeStyle = beachColor;
-    ctx.lineWidth = 3.5;
-    drawHexagon(ctx, x, y, HEX_RADIUS - 1.5, null, beachColor, 3.5);
-
-    // Inner subtle sand stipple
-    ctx.strokeStyle = isDimmed ? '#4c3d1f' : '#edd893';
-    ctx.lineWidth = 1.2;
-    drawHexagon(ctx, x, y, HEX_RADIUS - 3.5, null, isDimmed ? '#4c3d1f' : '#edd893', 1.2);
+    drawIsoHexagon(ctx, x, y, ISO_HEX_RX - 1.2, ISO_HEX_RY - 1.2, null, beachColor, 2.8);
     ctx.restore();
   }
 
-  // =========================================================================
-  // 3. TEXTURES NATURELLES DE TERRAIN (PLAINS / GRASSLAND)
-  // =========================================================================
+  // 3. Grassland & Plains stipples
   if (tile.biomeKey === 'GRASSLAND' || tile.biomeKey === 'PLAINS') {
     ctx.save();
     const stippleColor = tile.biomeKey === 'GRASSLAND'
@@ -416,26 +545,15 @@ function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
       : (isDimmed ? 'rgba(65, 48, 18, 0.5)' : 'rgba(235, 195, 85, 0.4)');
     ctx.fillStyle = stippleColor;
 
-    for (let i = 0; i < 8; i++) {
-      const rx = (tileNoise(c, r, i * 7.1) - 0.5) * (HEX_RADIUS * 1.3);
-      const ry = (tileNoise(c, r, i * 13.7) - 0.5) * (HEX_RADIUS * 1.2);
-      ctx.fillRect(Math.round(x + rx), Math.round(y + ry), 2, 2);
-    }
-
-    // Small grass blades / wildflowers
-    if (tile.biomeKey === 'GRASSLAND' && !isDimmed) {
-      ctx.fillStyle = '#78db42';
-      const gx = x + (tileNoise(c, r, 99) - 0.5) * 20;
-      const gy = y + (tileNoise(c, r, 101) - 0.5) * 16;
-      ctx.fillRect(gx, gy, 1, 3);
-      ctx.fillRect(gx + 2, gy - 1, 1, 4);
+    for (let i = 0; i < 6; i++) {
+      const rx = (tileNoise(c, r, i * 7.1) - 0.5) * (ISO_HEX_RX * 1.2);
+      const ry = (tileNoise(c, r, i * 13.7) - 0.5) * (ISO_HEX_RY * 1.1);
+      ctx.fillRect(Math.round(x + rx), Math.round(y + ry), 2, 1.5);
     }
     ctx.restore();
   }
 
-  // =========================================================================
-  // 4. BIOMES SPÉCIALISÉS (FORÊTS, COLLINES, MONTAGNES, DÉSERTS)
-  // =========================================================================
+  // 4. Specific biomes features
   if (tile.biomeKey === 'FOREST') {
     drawCiv2Forest(ctx, x, y, isDimmed, c, r);
   } else if (tile.biomeKey === 'HILLS') {
@@ -448,51 +566,43 @@ function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
 }
 
 /* ==========================================================================
-   FEATURE DRAWING (FORÊTS ÉTAGÉES, COLLINES OMBRÉES, MONTAGNES 3D, DUNES)
+   2.5D RETRO FEATURES (FORÊTS, COLLINES, MONTAGNES, DUNES, MINES, HUTS)
    ========================================================================== */
 
-/**
- * 🌲 FORÊTS ÉTAGÉES 16-BIT (CIVILIZATION II RETRO CANOPIES)
- * Étagées avec profondeur Y, troncs détaillés, ombre portée et 3 couches de canopée.
- */
 function drawCiv2Forest(ctx, x, y, isDimmed, c, r) {
-  // Ordered from North/back to South/front for proper depth occlusion
   const treePositions = [
-    { dx: -3, dy: -10, size: 8.5, type: 'oak' },
-    { dx: 9, dy: -7, size: 7.5, type: 'pine' },
-    { dx: -11, dy: -4, size: 7.0, type: 'oak' },
-    { dx: 11, dy: 3, size: 8.0, type: 'oak' },
-    { dx: -12, dy: 6, size: 7.5, type: 'pine' },
-    { dx: -1, dy: 6, size: 9.0, type: 'oak' },
-    { dx: 4, dy: 12, size: 7.0, type: 'pine' }
+    { dx: -2, dy: -6, size: 7.5, type: 'oak' },
+    { dx: 8, dy: -4, size: 6.5, type: 'pine' },
+    { dx: -9, dy: -2, size: 6.0, type: 'oak' },
+    { dx: 9, dy: 2, size: 7.0, type: 'oak' },
+    { dx: -10, dy: 4, size: 6.5, type: 'pine' },
+    { dx: -1, dy: 5, size: 8.0, type: 'oak' },
+    { dx: 4, dy: 8, size: 6.0, type: 'pine' }
   ];
 
   ctx.save();
-
   for (const pos of treePositions) {
     const tx = Math.round(x + pos.dx);
     const ty = Math.round(y + pos.dy);
     const sz = pos.size;
 
-    // 1. Drop shadow beneath tree
-    ctx.fillStyle = 'rgba(8, 20, 8, 0.48)';
+    // Drop shadow
+    ctx.fillStyle = 'rgba(8, 20, 8, 0.45)';
     ctx.beginPath();
-    ctx.ellipse(tx + 2, ty + 4, sz * 0.95, sz * 0.42, 0, 0, Math.PI * 2);
+    ctx.ellipse(tx + 1.5, ty + 3, sz * 0.9, sz * 0.35, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Trunk
+    // Trunk
     ctx.fillStyle = isDimmed ? '#26170a' : '#452a13';
-    ctx.fillRect(tx - 1.5, ty - 2, 3, sz * 0.85);
+    ctx.fillRect(tx - 1, ty - 1, 2, sz * 0.7);
 
     if (pos.type === 'pine') {
-      // Conifer / Sapin étagé en pointe 16-bit
       const pineLevels = [
-        { yOff: -sz * 0.4, w: sz * 0.9, h: sz * 0.5 },
-        { yOff: -sz * 0.7, w: sz * 0.7, h: sz * 0.45 },
-        { yOff: -sz * 1.0, w: sz * 0.45, h: sz * 0.4 }
+        { yOff: -sz * 0.3, w: sz * 0.8, h: sz * 0.4 },
+        { yOff: -sz * 0.55, w: sz * 0.6, h: sz * 0.35 },
+        { yOff: -sz * 0.8, w: sz * 0.4, h: sz * 0.3 }
       ];
       for (const lvl of pineLevels) {
-        // Base dark foliage
         ctx.fillStyle = isDimmed ? '#102812' : '#1a481c';
         ctx.beginPath();
         ctx.moveTo(tx, ty + lvl.yOff - lvl.h);
@@ -501,7 +611,6 @@ function drawCiv2Forest(ctx, x, y, isDimmed, c, r) {
         ctx.closePath();
         ctx.fill();
 
-        // Highlight sunlit side (left flank)
         ctx.fillStyle = isDimmed ? '#1a3d1c' : '#2f7a32';
         ctx.beginPath();
         ctx.moveTo(tx, ty + lvl.yOff - lvl.h);
@@ -511,141 +620,99 @@ function drawCiv2Forest(ctx, x, y, isDimmed, c, r) {
         ctx.fill();
       }
     } else {
-      // Feuillu / Chêne classique étagé en dôme
-      // Layer 1: Dark shadowed underside base
       ctx.fillStyle = isDimmed ? '#112a0d' : '#1c4a16';
       ctx.beginPath();
-      ctx.arc(tx, ty - sz * 0.6, sz * 0.9, 0, Math.PI * 2);
+      ctx.arc(tx, ty - sz * 0.5, sz * 0.75, 0, Math.PI * 2);
       ctx.fill();
 
-      // Layer 2: Midtone body foliage
       ctx.fillStyle = isDimmed ? '#1a3e14' : '#2e7523';
       ctx.beginPath();
-      ctx.arc(tx - 1, ty - sz * 0.75, sz * 0.65, 0, Math.PI * 2);
+      ctx.arc(tx - 1, ty - sz * 0.65, sz * 0.55, 0, Math.PI * 2);
       ctx.fill();
 
-      // Layer 3: Sunlit crown highlight
       ctx.fillStyle = isDimmed ? '#26541e' : '#4ba332';
       ctx.beginPath();
-      ctx.arc(tx - 1.5, ty - sz * 0.9, sz * 0.42, 0, Math.PI * 2);
-      ctx.fill();
-
-      // Layer 4: Apex sunbeam pixel glint
-      ctx.fillStyle = isDimmed ? '#336e29' : '#72ce48';
-      ctx.beginPath();
-      ctx.arc(tx - 1, ty - sz * 1.0, sz * 0.2, 0, Math.PI * 2);
+      ctx.arc(tx - 1.2, ty - sz * 0.78, sz * 0.35, 0, Math.PI * 2);
       ctx.fill();
     }
   }
-
   ctx.restore();
 }
 
-/**
- * ⛰️ COLLINES ROCHEUSES OMBRÉES (CIVILIZATION II SHADED RELIEF)
- * Reliefs rocheux étagés avec face ouest ensoleillée et versant est ombré.
- */
 function drawCiv2Hills(ctx, x, y, isDimmed, c, r) {
   const hillMounds = [
-    { hx: x - 11, hy: y + 3, w: 17, h: 12, rockLayers: 3 },
-    { hx: x + 10, hy: y + 7, w: 15, h: 11, rockLayers: 2 },
-    { hx: x - 1, hy: y - 8, w: 16, h: 11, rockLayers: 3 }
+    { hx: x - 10, hy: y + 2, w: 15, h: 9, rockLayers: 2 },
+    { hx: x + 9, hy: y + 4, w: 13, h: 8, rockLayers: 2 },
+    { hx: x - 1, hy: y - 5, w: 14, h: 8, rockLayers: 2 }
   ];
 
   ctx.save();
-
   for (const m of hillMounds) {
-    // 1. Base shadow
-    ctx.fillStyle = 'rgba(25, 18, 5, 0.45)';
+    ctx.fillStyle = 'rgba(25, 18, 5, 0.40)';
     ctx.beginPath();
-    ctx.ellipse(m.hx + 2, m.hy + 4, m.w * 1.05, m.h * 0.52, 0, 0, Math.PI * 2);
+    ctx.ellipse(m.hx + 1.5, m.hy + 3, m.w * 1.02, m.h * 0.48, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Shaded East slope (Terre sombre)
     ctx.fillStyle = isDimmed ? '#352512' : '#584020';
     ctx.beginPath();
     ctx.ellipse(m.hx, m.hy, m.w, m.h, 0, 0, Math.PI);
     ctx.fill();
 
-    // 3. Sunlit West/North slope (Ocre ensoleillé)
     ctx.fillStyle = isDimmed ? '#544222' : '#a48444';
     ctx.beginPath();
     ctx.ellipse(m.hx, m.hy, m.w, m.h, 0, Math.PI, 0);
     ctx.fill();
 
-    // 4. Staging rock striations (Stries rocheuses 16-bit)
     ctx.strokeStyle = isDimmed ? '#241a0b' : '#4a3416';
-    ctx.lineWidth = 1.3;
+    ctx.lineWidth = 1.1;
     for (let l = 1; l <= m.rockLayers; l++) {
       const ly = m.hy - (m.h * 0.25 * l);
       const lw = m.w * (1 - l * 0.22);
       ctx.beginPath();
-      ctx.ellipse(m.hx, ly, lw, m.h * 0.35, 0, Math.PI * 0.9, Math.PI * 0.1);
+      ctx.ellipse(m.hx, ly, lw, m.h * 0.32, 0, Math.PI * 0.9, Math.PI * 0.1);
       ctx.stroke();
     }
-
-    // 5. Verdant grassy crest rim
-    ctx.fillStyle = isDimmed ? '#344c18' : '#5a8e2e';
-    ctx.beginPath();
-    ctx.arc(m.hx - 3, m.hy - m.h * 0.45, 3.5, 0, Math.PI * 2);
-    ctx.arc(m.hx + 2, m.hy - m.h * 0.4, 2.8, 0, Math.PI * 2);
-    ctx.fill();
   }
-
   ctx.restore();
 }
 
-/**
- * 🏔️ MONTAGNES ENNEIGÉES 3D (ALPINE GLACIAL PEAKS)
- * Pics rocheux pyramidaux avec versants ouest ensoleillés, failles et calotte glaciaire blanche.
- */
 function drawCiv2Mountains(ctx, x, y, isDimmed, c, r) {
   const peaks = [
-    { mx: x - 10, my: y + 11, bw: 19, h: 28, snowRatio: 0.52 },
-    { mx: x + 11, my: y + 13, bw: 17, h: 24, snowRatio: 0.48 },
-    { mx: x + 1, my: y - 2, bw: 21, h: 32, snowRatio: 0.58 }
+    { mx: x - 9, my: y + 7, bw: 16, h: 22, snowRatio: 0.52 },
+    { mx: x + 10, my: y + 8, bw: 14, h: 19, snowRatio: 0.48 },
+    { mx: x + 1, my: y - 2, bw: 18, h: 26, snowRatio: 0.58 }
   ];
 
   ctx.save();
-
   for (const p of peaks) {
-    // 1. Shaded East flank (Gris ardoise sombre)
+    // East dark flank
     ctx.fillStyle = isDimmed ? '#242a32' : '#3f4752';
     ctx.beginPath();
     ctx.moveTo(p.mx, p.my - p.h);
     ctx.lineTo(p.mx + p.bw, p.my);
-    ctx.lineTo(p.mx, p.my + 3);
+    ctx.lineTo(p.mx, p.my + 2);
     ctx.closePath();
     ctx.fill();
 
-    // 2. Sunlit West flank (Granite illuminé)
+    // West lit flank
     ctx.fillStyle = isDimmed ? '#424c58' : '#768393';
     ctx.beginPath();
     ctx.moveTo(p.mx, p.my - p.h);
     ctx.lineTo(p.mx - p.bw, p.my);
-    ctx.lineTo(p.mx, p.my + 3);
+    ctx.lineTo(p.mx, p.my + 2);
     ctx.closePath();
     ctx.fill();
 
-    // 3. Central rock arête / crête centrale
+    // Ridge arête
     ctx.strokeStyle = isDimmed ? '#161a20' : '#232932';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(p.mx, p.my - p.h);
-    ctx.lineTo(p.mx + 0.5, p.my + 3);
+    ctx.lineTo(p.mx + 0.5, p.my + 2);
     ctx.stroke();
 
-    // 4. Glacial Blue Under-Ice
+    // Snow cap
     const snowH = p.h * p.snowRatio;
-    ctx.fillStyle = isDimmed ? '#7a8e9e' : '#9dc0dc';
-    ctx.beginPath();
-    ctx.moveTo(p.mx, p.my - p.h);
-    ctx.lineTo(p.mx + p.bw * 0.48, p.my - p.h + snowH * 1.05);
-    ctx.lineTo(p.mx, p.my - p.h + snowH * 0.95);
-    ctx.closePath();
-    ctx.fill();
-
-    // 5. Pure Alpine White Snow Cap (Calotte glaciaire étincelante)
     ctx.fillStyle = isDimmed ? '#c2d0dc' : '#ffffff';
     ctx.beginPath();
     ctx.moveTo(p.mx, p.my - p.h);
@@ -656,97 +723,65 @@ function drawCiv2Mountains(ctx, x, y, isDimmed, c, r) {
     ctx.closePath();
     ctx.fill();
   }
-
   ctx.restore();
 }
 
-/**
- * 🏜️ DUNES DÉSERTIQUES EN CRÊTES (ROLLING DESERT DUNES)
- * Dunes en croissant avec dégradé d'ocre chaud, ombres de crête et ondulations.
- */
 function drawCiv2DesertDunes(ctx, x, y, isDimmed, c, r) {
   ctx.save();
-
   const dunes = [
-    { dx: x - 7, dy: y + 4, w: 15, h: 5.5, rot: -0.15 },
-    { dx: x + 8, dy: y - 5, w: 13, h: 4.8, rot: 0.18 },
-    { dx: x - 4, dy: y - 10, w: 11, h: 4.2, rot: -0.08 }
+    { dx: x - 6, dy: y + 2, w: 13, h: 4.5, rot: -0.12 },
+    { dx: x + 7, dy: y - 4, w: 11, h: 4.0, rot: 0.15 }
   ];
 
   for (const d of dunes) {
-    // Shaded dune trough (Ombre chaude)
     ctx.fillStyle = isDimmed ? '#523a16' : '#9c732b';
     ctx.beginPath();
-    ctx.ellipse(d.dx + 1, d.dy + 1.5, d.w, d.h, d.rot, 0, Math.PI);
+    ctx.ellipse(d.dx + 1, d.dy + 1, d.w, d.h, d.rot, 0, Math.PI);
     ctx.fill();
 
-    // Sunlit dune crest (Sable doré)
     ctx.fillStyle = isDimmed ? '#76592a' : '#edd07a';
     ctx.beginPath();
     ctx.ellipse(d.dx, d.dy, d.w, d.h, d.rot, Math.PI, 0);
     ctx.fill();
 
-    // Sharp windward ridge line
     ctx.strokeStyle = isDimmed ? '#422f12' : '#846022';
-    ctx.lineWidth = 1.2;
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.ellipse(d.dx, d.dy, d.w, d.h, d.rot, Math.PI * 0.95, Math.PI * 0.05);
     ctx.stroke();
   }
-
-  // Desert sand ripple striations
-  ctx.strokeStyle = isDimmed ? 'rgba(90, 60, 20, 0.35)' : 'rgba(215, 175, 80, 0.45)';
-  ctx.lineWidth = 1.0;
-  ctx.beginPath();
-  ctx.moveTo(x - 14, y + 12); ctx.lineTo(x - 4, y + 10);
-  ctx.moveTo(x + 2, y + 14); ctx.lineTo(x + 12, y + 12);
-  ctx.stroke();
-
   ctx.restore();
 }
 
 function drawCiv2MineShaft(ctx, x, y, isDimmed) {
   ctx.save();
-  // Timber frame
   ctx.fillStyle = isDimmed ? '#332010' : '#5e3816';
-  ctx.fillRect(x - 8, y + 2, 16, 12);
+  ctx.fillRect(x - 7, y + 1, 14, 10);
 
-  // Dark cavern entrance
   ctx.fillStyle = '#0a0a0c';
   ctx.beginPath();
-  ctx.arc(x, y + 6, 6, Math.PI, 0);
-  ctx.lineTo(x + 6, y + 14);
-  ctx.lineTo(x - 6, y + 14);
+  ctx.arc(x, y + 4, 5, Math.PI, 0);
+  ctx.lineTo(x + 5, y + 11);
+  ctx.lineTo(x - 5, y + 11);
   ctx.closePath();
   ctx.fill();
 
-  // Wooden crossbeam
   ctx.fillStyle = '#8a5528';
-  ctx.fillRect(x - 8, y + 2, 16, 3);
-  ctx.fillRect(x - 8, y + 2, 3, 12);
-  ctx.fillRect(x + 5, y + 2, 3, 12);
-
-  // Golden ore cart / rubble
-  ctx.fillStyle = '#f1c40f';
-  ctx.beginPath();
-  ctx.arc(x + 9, y + 12, 2.5, 0, Math.PI * 2);
-  ctx.arc(x + 12, y + 13, 2, 0, Math.PI * 2);
-  ctx.fill();
+  ctx.fillRect(x - 7, y + 1, 14, 2.5);
+  ctx.fillRect(x - 7, y + 1, 2.5, 10);
+  ctx.fillRect(x + 4.5, y + 1, 2.5, 10);
   ctx.restore();
 }
 
 function drawCiv2Resource(ctx, x, y, res, isDimmed) {
   ctx.save();
   const icon = res.icon || '🌾';
-  const rx = x - 12;
-  const ry = y - 10;
-
-  // Render resource with vintage drop shadow
-  ctx.font = '16px sans-serif';
+  const rx = x - 11;
+  const ry = y - 7;
+  ctx.font = '15px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-
-  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillStyle = 'rgba(0,0,0,0.65)';
   ctx.fillText(icon, rx + 1, ry + 1);
   ctx.fillText(icon, rx, ry);
   ctx.restore();
@@ -755,54 +790,47 @@ function drawCiv2Resource(ctx, x, y, res, isDimmed) {
 function drawCiv2GoodyHut(ctx, x, y, isDimmed) {
   ctx.save();
   const hx = x;
-  const hy = y + 2;
+  const hy = y + 1;
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(10, 10, 5, 0.45)';
+  ctx.fillStyle = 'rgba(10, 10, 5, 0.42)';
   ctx.beginPath();
-  ctx.ellipse(hx, hy + 8, 12, 5, 0, 0, Math.PI * 2);
+  ctx.ellipse(hx, hy + 6, 10, 4, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Mud walls
   ctx.fillStyle = isDimmed ? '#4a3318' : '#82592d';
-  ctx.fillRect(hx - 8, hy - 2, 16, 10);
+  ctx.fillRect(hx - 7, hy - 2, 14, 8);
 
-  // Doorway
   ctx.fillStyle = '#140c06';
-  ctx.fillRect(hx - 2.5, hy + 1, 5, 7);
+  ctx.fillRect(hx - 2, hy + 1, 4, 5);
 
-  // Conical thatched roof
   ctx.fillStyle = isDimmed ? '#6e5628' : '#d4aa48';
   ctx.beginPath();
-  ctx.moveTo(hx, hy - 14);
-  ctx.lineTo(hx + 11, hy - 1);
-  ctx.lineTo(hx - 11, hy - 1);
+  ctx.moveTo(hx, hy - 11);
+  ctx.lineTo(hx + 9, hy - 1);
+  ctx.lineTo(hx - 9, hy - 1);
   ctx.closePath();
   ctx.fill();
 
-  // Roof thatch lines
   ctx.strokeStyle = isDimmed ? '#403012' : '#8a6a22';
-  ctx.lineWidth = 1.1;
+  ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(hx, hy - 14); ctx.lineTo(hx - 6, hy - 1);
-  ctx.moveTo(hx, hy - 14); ctx.lineTo(hx, hy - 1);
-  ctx.moveTo(hx, hy - 14); ctx.lineTo(hx + 6, hy - 1);
+  ctx.moveTo(hx, hy - 11); ctx.lineTo(hx - 5, hy - 1);
+  ctx.moveTo(hx, hy - 11); ctx.lineTo(hx, hy - 1);
+  ctx.moveTo(hx, hy - 11); ctx.lineTo(hx + 5, hy - 1);
   ctx.stroke();
 
-  // Small tribal smoke puff
   if (!isDimmed) {
     ctx.fillStyle = 'rgba(230, 230, 230, 0.6)';
     ctx.beginPath();
-    ctx.arc(hx + 1, hy - 17, 1.8, 0, Math.PI * 2);
-    ctx.arc(hx + 3, hy - 21, 2.4, 0, Math.PI * 2);
+    ctx.arc(hx + 1, hy - 14, 1.5, 0, Math.PI * 2);
+    ctx.arc(hx + 2.5, hy - 17, 2, 0, Math.PI * 2);
     ctx.fill();
   }
-
   ctx.restore();
 }
 
 /* ==========================================================================
-   AUTHENTIC CIV II CITY ILLUSTRATIONS & LABELS
+   2.5D ISOMETRIC CITY CITADEL ILLUSTRATIONS & LABELS
    ========================================================================== */
 
 function drawCiv2CityBuilding(ctx, cx, cy, city, factionColor) {
@@ -810,114 +838,94 @@ function drawCiv2CityBuilding(ctx, cx, cy, city, factionColor) {
   const isLarge = city.pop >= 4;
 
   if (isLarge) {
-    // Large Metropolis / Babylon Ziggurat Palace
-    // Base tier
     ctx.fillStyle = '#c49058';
-    ctx.fillRect(cx - 20, cy - 8, 40, 16);
+    ctx.fillRect(cx - 18, cy - 7, 36, 14);
     ctx.strokeStyle = '#6e4518';
     ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 20, cy - 8, 40, 16);
+    ctx.strokeRect(cx - 18, cy - 7, 36, 14);
 
-    // Second stepped tier
     ctx.fillStyle = '#deb078';
-    ctx.fillRect(cx - 14, cy - 18, 28, 11);
-    ctx.strokeRect(cx - 14, cy - 18, 28, 11);
+    ctx.fillRect(cx - 12, cy - 16, 24, 10);
+    ctx.strokeRect(cx - 12, cy - 16, 24, 10);
 
-    // Top shrine
     ctx.fillStyle = '#eed098';
-    ctx.fillRect(cx - 7, cy - 25, 14, 8);
-    ctx.strokeRect(cx - 7, cy - 25, 14, 8);
+    ctx.fillRect(cx - 6, cy - 22, 12, 7);
+    ctx.strokeRect(cx - 6, cy - 22, 12, 7);
 
-    // Arched Gate
     ctx.fillStyle = '#1c1208';
     ctx.beginPath();
-    ctx.arc(cx, cy + 2, 4, Math.PI, 0);
-    ctx.lineTo(cx + 4, cy + 8);
-    ctx.lineTo(cx - 4, cy + 8);
+    ctx.arc(cx, cy + 1, 3.5, Math.PI, 0);
+    ctx.lineTo(cx + 3.5, cy + 7);
+    ctx.lineTo(cx - 3.5, cy + 7);
     ctx.closePath();
     ctx.fill();
 
-    // Faction Banner on top
     ctx.fillStyle = factionColor;
-    ctx.fillRect(cx - 1, cy - 32, 2, 8);
+    ctx.fillRect(cx - 1, cy - 28, 2, 7);
     ctx.beginPath();
-    ctx.moveTo(cx + 1, cy - 32);
-    ctx.lineTo(cx + 9, cy - 28);
-    ctx.lineTo(cx + 1, cy - 24);
+    ctx.moveTo(cx + 1, cy - 28);
+    ctx.lineTo(cx + 8, cy - 25);
+    ctx.lineTo(cx + 1, cy - 22);
     ctx.closePath();
     ctx.fill();
-
   } else {
-    // Clay-brick town houses (Nineveh / Ur style)
-    // Left house
     ctx.fillStyle = '#c89c6c';
-    ctx.fillRect(cx - 15, cy - 8, 14, 15);
+    ctx.fillRect(cx - 13, cy - 7, 12, 13);
     ctx.strokeStyle = '#5a3b1a';
     ctx.lineWidth = 1;
-    ctx.strokeRect(cx - 15, cy - 8, 14, 15);
+    ctx.strokeRect(cx - 13, cy - 7, 12, 13);
 
-    // Right house with crenellated watchtower
     ctx.fillStyle = '#dfb586';
-    ctx.fillRect(cx + 1, cy - 14, 15, 21);
-    ctx.strokeRect(cx + 1, cy - 14, 15, 21);
+    ctx.fillRect(cx + 1, cy - 12, 13, 18);
+    ctx.strokeRect(cx + 1, cy - 12, 13, 18);
 
-    // Tower battlements
     ctx.fillStyle = '#dfb586';
-    ctx.fillRect(cx + 1, cy - 17, 4, 4);
-    ctx.fillRect(cx + 12, cy - 17, 4, 4);
+    ctx.fillRect(cx + 1, cy - 15, 3.5, 3.5);
+    ctx.fillRect(cx + 10.5, cy - 15, 3.5, 3.5);
 
-    // Windows & Door
     ctx.fillStyle = '#1c1208';
-    ctx.fillRect(cx - 10, cy, 4, 7);
-    ctx.fillRect(cx + 6, cy - 6, 4, 5);
+    ctx.fillRect(cx - 9, cy, 3.5, 6);
+    ctx.fillRect(cx + 5, cy - 5, 3.5, 4);
 
-    // Small faction flag
     ctx.fillStyle = factionColor;
-    ctx.fillRect(cx + 8, cy - 23, 2, 7);
-    ctx.fillRect(cx + 10, cy - 23, 6, 4);
+    ctx.fillRect(cx + 7, cy - 20, 2, 6);
+    ctx.fillRect(cx + 9, cy - 20, 5, 3.5);
   }
-
   ctx.restore();
 }
 
 function drawCiv2CityLabel(ctx, cx, cy, city, factionColor) {
   ctx.save();
-  const labelY = cy - 32;
+  const labelY = cy - 28;
 
-  // 1. Authentic Civ II Green Population Box [ 7 ]
   const popBoxWidth = 16;
   const popBoxHeight = 16;
-  const popBoxX = cx - 38;
+  const popBoxX = cx - 36;
   const popBoxY = labelY - 8;
 
-  // Pop box drop shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.8)';
+  ctx.fillStyle = 'rgba(0,0,0,0.85)';
   ctx.fillRect(popBoxX + 1, popBoxY + 1, popBoxWidth, popBoxHeight);
 
-  // Pop box color based on city happiness
-  let popBoxColor = '#228b22'; // Happy green
+  let popBoxColor = '#228b22';
   if (city.happiness && city.happiness.isDisorder) {
-    popBoxColor = '#dc2626'; // Red revolt
+    popBoxColor = '#dc2626';
   } else if (city.happiness && city.happiness.isWeLoveKing) {
-    popBoxColor = '#3b82f6'; // King blue
+    popBoxColor = '#3b82f6';
   }
 
   ctx.fillStyle = popBoxColor;
   ctx.fillRect(popBoxX, popBoxY, popBoxWidth, popBoxHeight);
 
-  // Pop box border
   ctx.strokeStyle = city.happiness && city.happiness.isDisorder ? '#fca5a5' : '#ffffff';
   ctx.lineWidth = 1;
   ctx.strokeRect(popBoxX, popBoxY, popBoxWidth, popBoxHeight);
 
-  // Pop number
   ctx.fillStyle = '#ffffff';
   ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(city.pop, popBoxX + popBoxWidth / 2, popBoxY + popBoxHeight / 2);
 
-  // 2. City Name in Antique Serif Font with Thick Drop Shadow
   const nameX = cx + 2;
   const nameY = labelY;
 
@@ -925,12 +933,10 @@ function drawCiv2CityLabel(ctx, cx, cy, city, factionColor) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  // Crisp black outline & shadow for 100% legibility on any terrain
   ctx.strokeStyle = '#000000';
   ctx.lineWidth = 3.5;
   ctx.strokeText(city.name, nameX, nameY);
 
-  // Glowing white/gold text
   ctx.fillStyle = '#ffffff';
   ctx.fillText(city.name, nameX, nameY);
 
@@ -939,34 +945,30 @@ function drawCiv2CityLabel(ctx, cx, cy, city, factionColor) {
 
 function drawHeraldicShield(ctx, sx, sy, fillColor) {
   ctx.save();
-  // Shield Drop Shadow
   ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
   ctx.beginPath();
-  ctx.moveTo(sx - 12 + 2, sy - 14 + 2);
-  ctx.lineTo(sx + 12 + 2, sy - 14 + 2);
-  ctx.lineTo(sx + 12 + 2, sy + 3 + 2);
-  ctx.quadraticCurveTo(sx + 12 + 2, sy + 16 + 2, sx + 2, sy + 19 + 2);
-  ctx.quadraticCurveTo(sx - 12 + 2, sy + 16 + 2, sx - 12 + 2, sy + 3 + 2);
+  ctx.moveTo(sx - 11 + 2, sy - 13 + 2);
+  ctx.lineTo(sx + 11 + 2, sy - 13 + 2);
+  ctx.lineTo(sx + 11 + 2, sy + 3 + 2);
+  ctx.quadraticCurveTo(sx + 11 + 2, sy + 15 + 2, sx + 2, sy + 18 + 2);
+  ctx.quadraticCurveTo(sx - 11 + 2, sy + 15 + 2, sx - 11 + 2, sy + 3 + 2);
   ctx.closePath();
   ctx.fill();
 
-  // Shield Body
   ctx.beginPath();
-  ctx.moveTo(sx - 12, sy - 14);
-  ctx.lineTo(sx + 12, sy - 14);
-  ctx.lineTo(sx + 12, sy + 3);
-  ctx.quadraticCurveTo(sx + 12, sy + 16, sx, sy + 19);
-  ctx.quadraticCurveTo(sx - 12, sy + 16, sx - 12, sy + 3);
+  ctx.moveTo(sx - 11, sy - 13);
+  ctx.lineTo(sx + 11, sy - 13);
+  ctx.lineTo(sx + 11, sy + 3);
+  ctx.quadraticCurveTo(sx + 11, sy + 15, sx, sy + 18);
+  ctx.quadraticCurveTo(sx - 11, sy + 15, sx - 11, sy + 3);
   ctx.closePath();
 
   ctx.fillStyle = fillColor;
   ctx.fill();
 
-  // Heraldic top striped banner
   ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.fillRect(sx - 11, sy - 13, 22, 6);
+  ctx.fillRect(sx - 10, sy - 12, 20, 5);
 
-  // Gold Trim Border
   ctx.strokeStyle = '#f1c40f';
   ctx.lineWidth = 2;
   ctx.stroke();
@@ -991,7 +993,6 @@ function renderMiniMap(miniCanvas, state, camera, mainCanvasWidth, mainCanvasHei
   const cellW = w / cols;
   const cellH = h / rows;
 
-  // 1. Draw terrain tiles
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const tile = state.grid[r][c];
@@ -1016,7 +1017,6 @@ function renderMiniMap(miniCanvas, state, camera, mainCanvasWidth, mainCanvasHei
     }
   }
 
-  // 2. Draw cities
   for (const city of state.cities) {
     const fog = state.fogMap ? state.fogMap[city.row][city.col] : 2;
     if (fog === 0) continue;
@@ -1024,20 +1024,12 @@ function renderMiniMap(miniCanvas, state, camera, mainCanvasWidth, mainCanvasHei
     mctx.fillRect(city.col * cellW - 1, city.row * cellH - 1, cellW + 2, cellH + 2);
   }
 
-  // 3. Draw units
   for (const unit of state.units) {
     const fog = state.fogMap ? state.fogMap[unit.row][unit.col] : 2;
     if (fog !== 2 && unit.factionId !== 'player') continue;
     mctx.fillStyle = getFactionColor(unit.factionId, state);
-    mctx.fillRect(unit.col * cellW, unit.row * cellH, cellW, cellH);
+    mctx.beginPath();
+    mctx.arc(unit.col * cellW + cellW / 2, unit.row * cellH + cellH / 2, 2.5, 0, Math.PI * 2);
+    mctx.fill();
   }
-
-  // 4. Viewport rectangle
-  mctx.strokeStyle = '#f1c40f';
-  mctx.lineWidth = 1.5;
-  const viewX = (-camera.x / (cols * HEX_WIDTH)) * w;
-  const viewY = (-camera.y / (rows * HEX_HEIGHT * 0.75)) * h;
-  const viewW = (mainCanvasWidth / (cols * HEX_WIDTH)) * w;
-  const viewH = (mainCanvasHeight / (rows * HEX_HEIGHT * 0.75)) * h;
-  mctx.strokeRect(Math.max(0, viewX), Math.max(0, viewY), Math.min(w, viewW), Math.min(h, viewH));
 }
