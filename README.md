@@ -21,6 +21,9 @@ Le jeu sera immédiatement accessible sur : **http://127.0.0.1:3000**
 
 ---
 
+![map](Map.png "Screenshot UI")
+
+
 ## 🗺️ Fonctionnalités & Évolutions Intégrées (Inspirées de Civ II)
 
 1. **Arbre des Technologies (*Civilization Advances*) :**
