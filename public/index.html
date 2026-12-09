@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Civilization II - Client / Server Edition</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- Top Bar HUD -->
+  <header id="hud-top">
+    <div class="civ-badge" id="btn-civ-badge" style="cursor: pointer;" title="Changer de Civilisation / Nouvelle Partie">
+      <div id="player-flag" class="civ-flag" style="background: #2980b9;">🦅</div>
+      <div style="display: flex; flex-direction: column;">
+        <span id="player-civ-name">Empire Romain</span>
+        <span id="player-leader-name" style="font-size: 11px; color: var(--accent-gold); font-weight: normal; font-family: sans-serif;">Jules César</span>
+      </div>
+    </div>
+
+    <div class="hud-resources">
+      <div class="res-item gold" title="Trésorerie globale">
+        <span>🪙</span> <span id="res-gold">50 (+5)</span>
+      </div>
+      <div class="res-item science" id="res-science" title="Science & Arbre des Technologies (Touche T)">
+        <span>🔬</span> <span id="res-science">0/25 🔬</span>
+      </div>
+      <div class="res-item gov" id="res-gov" title="Forme de Gouvernement">
+        <span>👑</span> <span id="res-gov">Despotisme</span>
+      </div>
+      <div class="res-item cities" title="Nombre de cités">
+        <span>🏛️</span> <span id="res-cities">0</span>
+      </div>
+      <div class="res-item units" title="Unités militaires">
+        <span>⚔️</span> <span id="res-units">2</span>
+      </div>
+      <div class="res-item turn" title="Tour actuel">
+        <span>⏳</span> Tour <span id="res-turn">1</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btn-open-start" class="btn-hud" title="Nouvelle Partie & Choix de Civilisation (N)">
+        <span>🏛️</span> Civilisations
+      </button>
+      <button id="btn-open-tech" class="btn-hud highlight" title="Arbre des technologies (T)">
+        <span>🔬</span> Technologies
+      </button>
+      <button id="btn-open-council" class="btn-hud" title="Consulter le Haut Conseil (H)">
+        <span>👑</span> Haut Conseil
+      </button>
+      <button id="btn-toggle-sound" class="btn-hud" title="Activer / Couper le son">
+        <span id="sound-icon">🔊</span> <span id="sound-text">Son</span>
+      </button>
+      <button id="btn-open-doc" class="btn-hud" title="Civilopédia & Guide (F1)">
+        <span>📖</span> Civilopédia
+      </button>
+      <button id="btn-next-turn" class="btn-next-turn" title="Fin de Tour (Espace ou Entrée)">
+        <span>Fin de tour</span> ➔
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Game Area -->
+  <div id="main-container">
+    <div id="game-canvas-wrapper">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Mini-Map Radar -->
+      <div id="minimap-container" style="position: absolute; bottom: 14px; right: 14px; background: rgba(15, 23, 42, 0.9); border: 2px solid var(--border-gold); border-radius: 6px; padding: 4px; box-shadow: 0 4px 15px rgba(0,0,0,0.6); z-index: 10;">
+        <div style="font-size: 10px; font-weight: bold; color: var(--accent-gold); margin-bottom: 2px; text-align: center;">🗺️ RADAR DU MONDE</div>
+        <canvas id="minimap-canvas" width="160" height="120" style="display: block; cursor: crosshair; background: #060a0f; border-radius: 3px;"></canvas>
+      </div>
+
+      <div id="controls-hint">
+        💡 <b>Contrôles :</b> Clic pour sélectionner/déplacer • Glisser pour naviguer • <span class="key-badge">Espace</span> Fin de tour • <span class="key-badge">T</span> Technologies • <span class="key-badge">H</span> Haut Conseil • <span class="key-badge">F1</span> Guide
+      </div>
+    </div>
+
+    <!-- Right Sidebar Inspector & Controls -->
+    <aside id="sidebar-right">
+      
+      <!-- Unit Selection Info -->
+      <div id="panel-unit" class="panel-card" style="display: none;">
+        <h3>
+          <span id="unit-name">Guerrier</span>
+          <span id="unit-owner-badge" style="font-size: 11px; padding: 2px 6px; border-radius: 4px;"></span>
+        </h3>
+        <div id="unit-stats">
+          <div>Points de mouvement : <b id="unit-pm">2 / 2</b></div>
+          <div>Force de combat : <b id="unit-str">10</b></div>
+          <div style="margin-top: 4px;">Points de vie : <span id="unit-hp">100 / 100</span></div>
+          <div class="health-bar"><div id="unit-hp-bar" class="health-bar-fill" style="width: 100%;"></div></div>
+        </div>
+        <div id="unit-actions" style="margin-top: 10px; display: flex; flex-direction: column; gap: 4px;">
+          <button id="btn-found-city" class="btn-action primary" style="display: none;">🏛️ Fonder une Cité</button>
+          <button id="btn-trade-route" class="btn-action" style="display: none; background: #8e44ad;">🐪 Établir Route Commerciale (+3🪙 / +2🔬)</button>
+          <button id="btn-help-wonder" class="btn-action" style="display: none; background: #d35400;">🐪 Aider Chantier (+40 🔨)</button>
+          <button id="btn-build-road" class="btn-action" style="display: none;">🛣️ Construire Route (+1 🪙)</button>
+          <button id="btn-build-irrigation" class="btn-action" style="display: none;">🌾 Creuser Irrigation (+1 🌾)</button>
+          <button id="btn-build-mine" class="btn-action" style="display: none;">⛏️ Ériger Mine (+2 🔨)</button>
+          <button id="btn-clear-forest" class="btn-action" style="display: none;">🪓 Défricher (+15 🔨)</button>
+        </div>
+      </div>
+
+      <!-- City Selection Info -->
+      <div id="panel-city" class="panel-card" style="display: none;">
+        <h3>
+          <span id="city-name">Rome</span>
+          <span id="city-pop" style="color: #2ecc71;">Pop: 1</span>
+        </h3>
+        
+        <!-- City Mood / Disorder Alert -->
+        <div id="city-status-badge" style="margin-bottom: 6px; font-weight: bold; font-size: 11px; padding: 4px 8px; border-radius: 4px; display: none;"></div>
+
+        <!-- Citizens Graphic Row (Authentic Civ II) -->
+        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 2px;">Citoyens :</div>
+        <div id="city-citizens-row" style="display: flex; gap: 5px; align-items: center; margin-bottom: 8px; padding: 4px 8px; background: rgba(0,0,0,0.35); border-radius: 4px; font-size: 15px; border: 1px solid #334155;"></div>
+
+        <div style="font-size: 12px; line-height: 1.6;">
+          <div>🌾 Nourriture : <b id="city-food-growth">+2 / tour</b> (Stock: <span id="city-food-stock">0/25</span>)</div>
+          <div class="progress-bar"><div id="city-food-bar" class="progress-bar-fill" style="background:#2ecc71; width: 0%;"></div></div>
+
+          <div style="margin-top: 6px;">🔨 Production : <b id="city-prod-stat">+4 / tour</b></div>
+          <div>🪙 Or généré : <b id="city-gold-stat">+2 / tour</b></div>
+
+          <!-- Trade routes box -->
+          <div id="city-routes-box" style="font-size: 11px; color: #f1c40f; margin-top: 4px; padding: 3px 6px; background: rgba(241,196,15,0.1); border-radius: 3px; display: none;"></div>
+
+          <div style="margin-top: 8px; font-weight: bold;">
+            En cours : <span id="city-cur-prod-name" style="color: var(--accent-gold);">Guerrier</span>
+            (<span id="city-cur-prod-turns">3 tours</span>)
+          </div>
+          <div class="progress-bar"><div id="city-prod-bar" class="progress-bar-fill" style="width: 0%;"></div></div>
+        </div>
+
+        <!-- Specialists Controls -->
+        <div style="margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 6px;">
+          <div style="font-weight: bold; font-size: 11px; color: var(--accent-gold); margin-bottom: 4px;">👥 SPÉCIALISTES URBAINS :</div>
+          <div style="display: flex; flex-direction: column; gap: 4px; font-size: 11px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🔬 Savants (+3 🔬) : <b id="spec-sci-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-sci-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-sci-plus">+</button>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🪙 Percepteurs (+3 🪙) : <b id="spec-tax-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-tax-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-tax-plus">+</button>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🎭 Artistes (+2 😊) : <b id="spec-ent-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-ent-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-ent-plus">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 10px; font-weight: bold; font-size: 12px;">Choisir la production :</div>
+        <div id="city-prod-list" class="prod-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Tile Selection Info -->
+      <div id="panel-tile" class="panel-card">
+        <h3>
+          <span>📍 Case (<span id="tile-coord">0, 0</span>)</span>
+          <span id="tile-biome-badge" style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: bold;">Plaines</span>
+        </h3>
+        <div style="font-size: 12px; line-height: 1.6;">
+          <div>Terrain : <b id="tile-biome-desc">Plaines fertiles</b></div>
+          <div>Coût de mouvement : <b id="tile-move-cost" style="color: var(--accent-amber);">1 PM</b></div>
+          <div>Territoire : <b id="tile-owner">Terres sauvages (Neutre)</b></div>
+          <div id="tile-city-link" style="display: none; color: #2ecc71;">🏛️ Rattachée à : <b id="tile-city-name">Rome</b></div>
+        </div>
+
+        <div style="margin-top: 8px; border-top: 1px solid var(--border-color); padding-top: 6px;">
+          <div style="font-weight: bold; font-size: 11px; color: var(--accent-gold); margin-bottom: 4px;">🌾 RESSOURCES & RENDEMENTS :</div>
+          <div class="yield-badges">
+            <span class="yield-badge yield-food" title="Nourriture par tour">🌾 <span id="yield-f">2</span></span>
+            <span class="yield-badge yield-prod" title="Production par tour">🔨 <span id="yield-p">1</span></span>
+            <span class="yield-badge yield-gold" title="Or et commerce par tour">🪙 <span id="yield-g">1</span></span>
+            <span class="yield-badge yield-science" id="yield-sci-badge" style="background: rgba(52, 152, 219, 0.2); color: #3498db; border: 1px solid #3498db;" title="Science">🔬 <span id="yield-s">0</span></span>
+          </div>
+          <div id="yield-breakdown" style="font-size: 11px; color: var(--text-muted); margin-top: 5px;"></div>
+        </div>
+
+        <!-- Special Resource Box -->
+        <div id="tile-resource-card" style="margin-top: 8px; background: rgba(241, 196, 15, 0.1); border: 1px solid var(--border-gold); padding: 6px 10px; border-radius: 5px; display: none;">
+          <div style="font-weight: bold; color: var(--accent-gold); font-size: 12px; display: flex; align-items: center; gap: 5px;">
+            <span id="tile-res-icon">🌾</span> <span id="tile-res-name">Blé Doré</span>
+          </div>
+          <div id="tile-res-bonus" style="font-size: 11px; color: #ecf0f1; margin-top: 2px;">+2 Nourriture par tour</div>
+        </div>
+
+        <!-- Infrastructure Status -->
+        <div id="tile-infra" style="margin-top: 8px; font-size: 11px; color: var(--text-muted);">
+          <span>🛣️ Infrastructure : <b id="tile-road-status">Aucune route</b></span>
+        </div>
+      </div>
+
+      <!-- Turn Events & Logs -->
+      <div class="panel-card" style="flex: 1; display: flex; flex-direction: column;">
+        <h3>Journal d'événements</h3>
+        <div id="log-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- Modal Tech Tree -->
+  <div id="modal-tech" class="modal-overlay">
+    <div class="modal-content" style="width: 860px;">
+      <div class="modal-header">
+        <h2><span>🔬</span> Arbre des Technologies (Civilization Advances)</h2>
+        <button class="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="tech-grid" class="tech-grid">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal High Council -->
+  <div id="modal-council" class="modal-overlay">
+    <div class="modal-content" style="width: 780px;">
+      <div class="modal-header">
+        <h2><span>👑</span> Le Haut Conseil (Civilization II Advisers)</h2>
+        <button class="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="council-container" class="council-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Government -->
+  <div id="modal-gov" class="modal-overlay">
+    <div class="modal-content" style="width: 600px;">
+      <div class="modal-header">
+        <h2><span>📜</span> Formes de Gouvernement</h2>
+        <button class="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="gov-container" class="tech-grid" style="grid-template-columns: 1fr;">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Civilopédia / Documentation -->
+  <div id="modal-doc" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2><span>📜</span> Civilopédia & Architecture Client/Serveur</h2>
+        <button class="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <nav class="doc-nav">
+          <div class="doc-nav-item active" data-tab="guide">🚀 Guide & Raccourcis</div>
+          <div class="doc-nav-item" data-tab="biomes">🗺️ Terrains & Ressources</div>
+          <div class="doc-nav-item" data-tab="units">⚔️ Unités & Combat</div>
+          <div class="doc-nav-item" data-tab="cities">🏛️ Villes & Merveilles</div>
+          <div class="doc-nav-item" data-tab="arch">⚙️ Architecture Client/Serveur</div>
+        </nav>
+        <div class="doc-content">
+          <!-- Tab 1: Guide -->
+          <div id="tab-guide" class="doc-tab-pane">
+            <h3>Objectif & Règles de Base</h3>
+            <p>Bienvenue dans l'adaptation Client / Serveur inspirée de <b>Civilization II</b>. Votre empire commence à l'Âge de Pierre. Explorez, fondez des colonies, progressez dans l'arbre technologique et régnez sur le monde.</p>
+            
+            <h3>Raccourcis Clavier</h3>
+            <table class="doc-table">
+              <tr><th>Touche</th><th>Action</th></tr>
+              <tr><td><span class="key-badge">Espace</span> ou <span class="key-badge">Entrée</span></td><td>Terminer le tour</td></tr>
+              <tr><td><span class="key-badge">T</span></td><td>Ouvrir l'Arbre des Technologies</td></tr>
+              <tr><td><span class="key-badge">H</span></td><td>Consulter le Haut Conseil (Advisers)</td></tr>
+              <tr><td><span class="key-badge">F1</span></td><td>Ouvrir la Civilopédia</td></tr>
+              <tr><td><span class="key-badge">Échap</span></td><td>Fermer les fenêtres</td></tr>
+            </table>
+          </div>
+
+          <!-- Tab 2: Biomes -->
+          <div id="tab-biomes" class="doc-tab-pane" style="display: none;">
+            <h3>Types de Terrains & Rendements</h3>
+            <table class="doc-table">
+              <tr><th>Terrain</th><th>Nourriture 🌾</th><th>Production 🔨</th><th>Or 🪙</th><th>Coût PM</th></tr>
+              <tr><td><b>Plaines</b></td><td>2</td><td>1</td><td>1</td><td>1</td></tr>
+              <tr><td><b>Prairie</b></td><td>3</td><td>0</td><td>0</td><td>1</td></tr>
+              <tr><td><b>Forêt</b></td><td>1</td><td>2</td><td>0</td><td>2</td></tr>
+              <tr><td><b>Collines</b></td><td>0</td><td>3</td><td>1</td><td>2</td></tr>
+              <tr><td><b>Désert</b></td><td>0</td><td>0</td><td>1</td><td>1</td></tr>
+              <tr><td><b>Montagnes</b></td><td>0</td><td>0</td><td>0</td><td>Infranchissable</td></tr>
+            </table>
+          </div>
+
+          <!-- Tab 3: Units -->
+          <div id="tab-units" class="doc-tab-pane" style="display: none;">
+            <h3>Unités Disponibles</h3>
+            <table class="doc-table">
+              <tr><th>Unité</th><th>Coût 🔨</th><th>Force</th><th>PM</th><th>Technologie requise</th></tr>
+              <tr><td><b>🏕️ Colon</b></td><td>45</td><td>2</td><td>2</td><td>Aucune (Départ)</td></tr>
+              <tr><td><b>⚔️ Guerrier</b></td><td>30</td><td>10</td><td>2</td><td>Aucune (Départ)</td></tr>
+              <tr><td><b>🏹 Archer</b></td><td>40</td><td>7 (Tir 12)</td><td>2</td><td>Aucune</td></tr>
+              <tr><td><b>🐎 Cavalier</b></td><td>45</td><td>12</td><td>3</td><td>Équitation</td></tr>
+              <tr><td><b>🛡️ Légion</b></td><td>50</td><td>14</td><td>2</td><td>Travail du Fer</td></tr>
+            </table>
+          </div>
+
+          <!-- Tab 4: Cities -->
+          <div id="tab-cities" class="doc-tab-pane" style="display: none;">
+            <h3>Merveilles du Monde (Wonders of the World)</h3>
+            <table class="doc-table">
+              <tr><th>Merveille</th><th>Coût 🔨</th><th>Effet Global</th></tr>
+              <tr><td><b>Les Pyramides</b></td><td>80</td><td>Offre un Grenier gratuit dans chaque cité.</td></tr>
+              <tr><td><b>Le Colosse</b></td><td>90</td><td>+1 Or sur toutes les cases maritimes travaillées.</td></tr>
+              <tr><td><b>La Grande Bibliothèque</b></td><td>110</td><td>+6 Science par tour pour votre civilisation.</td></tr>
+              <tr><td><b>Les Jardins Suspendus</b></td><td>120</td><td>+2 Nourriture dans toutes vos cités.</td></tr>
+            </table>
+          </div>
+
+          <!-- Tab 5: Architecture -->
+          <div id="tab-arch" class="doc-tab-pane" style="display: none;">
+            <h3>Architecture Client / Serveur REST & Moteur Autonome</h3>
+            <p>Le projet est séparé entre un backend Node.js et un frontend client :</p>
+            <ul>
+              <li><b>Backend Server (`server.js`) :</b> Moteur de jeu faisant autorité (`server/gameEngine.js`), génération procédurale (`server/mapGenerator.js`), arbre technologique (`server/techTree.js`), IA adverse (`server/aiController.js`) et Haut Conseil (`server/highCouncil.js`).</li>
+              <li><b>Frontend Client (`public/`) :</b> Couche de communication API (`public/js/api.js`), moteur de rendu Canvas 2D (`public/js/renderer.js`), contrôleur d'interface (`public/js/client.js`).</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Start Screen & Civilization Selection -->
+  <div id="modal-start" class="modal-overlay" style="display: flex;">
+    <div class="start-content">
+      <div class="start-header">
+        <div class="start-title">
+          <span>🏛️</span> CIVILIZATION II : L'AUBE DES EMPIRES <span>🏛️</span>
+        </div>
+        <div class="start-subtitle">
+          Sélectionnez votre civilisation et menez votre peuple vers la gloire éternelle
+        </div>
+      </div>
+
+      <div class="civ-select-container">
+        <div id="civ-select-grid" class="civ-select-grid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <div class="start-footer">
+        <div style="font-size: 13px; color: #cbd5e1; display: flex; align-items: center; gap: 8px;">
+          <span>👑 Civilisation choisie :</span>
+          <b id="start-selected-civ-name" style="color: var(--accent-gold); font-size: 15px;">Empire Romain</b>
+        </div>
+        <button id="btn-confirm-start" class="btn-start-game">
+          <span>Fonder votre Empire</span> ➔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Victory / Game Over (Civ II Rating & Scoring) -->
+  <div id="modal-victory" class="modal-overlay">
+    <div class="modal-content" style="width: 620px; text-align: center;">
+      <div class="modal-header" style="justify-content: center;">
+        <h2 id="victory-title" style="color: var(--accent-gold); font-size: 22px;">🏆 VICTOIRE HISTORIQUE !</h2>
+      </div>
+      <div class="modal-body" style="flex-direction: column; padding: 24px; gap: 16px;">
+        <div id="victory-message" style="font-size: 14px; color: #ecf0f1; line-height: 1.5;"></div>
+
+        <div style="background: rgba(0,0,0,0.3); border: 1px solid var(--border-gold); border-radius: 8px; padding: 16px;">
+          <div style="font-size: 12px; color: var(--accent-gold); font-weight: bold; letter-spacing: 1px;">TITRE HONORIFIQUE DÉCERNÉ :</div>
+          <div id="victory-rank" style="font-family: Georgia, serif; font-size: 24px; font-weight: bold; color: #fff; margin: 8px 0;">César - Le Magnifique 👑</div>
+          <div style="font-size: 16px; color: var(--accent-amber); font-weight: bold;">Score Final de Civilisation : <span id="victory-score">450</span> pts</div>
+
+          <div id="victory-score-details" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; color: var(--text-muted); margin-top: 14px; text-align: left; padding-top: 10px; border-top: 1px solid var(--border-color);">
+            <div>👥 Population : <b id="score-pop">80</b> pts</div>
+            <div>🌟 Merveilles : <b id="score-wonders">100</b> pts</div>
+            <div>🔬 Sciences : <b id="score-techs">120</b> pts</div>
+            <div>🪙 Trésorerie : <b id="score-gold">50</b> pts</div>
+          </div>
+        </div>
+
+        <div style="display: flex; gap: 10px; justify-content: center; margin-top: 10px;">
+          <button id="btn-victory-continue" class="btn-action primary" style="width: auto; padding: 10px 20px;">Continuer la partie</button>
+          <button id="btn-victory-restart" class="btn-action" style="width: auto; padding: 10px 20px;">Nouvelle Partie</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-notification">
+    <span id="toast-icon">💾</span>
+    <span id="toast-message">Message</span>
+  </div>
+
+  <script src="js/audio.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/client.js"></script>
+</body>
+</html>

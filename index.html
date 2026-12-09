@@ -1,0 +1,3618 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Civilization Retro - Prototype 4X (Style Civ II)</title>
+  <style>
+    :root {
+      --bg-dark: #0f141c;
+      --bg-panel: #1a222d;
+      --bg-panel-subtle: #242f3e;
+      --bg-parchment: #2c2218;
+      --accent-gold: #f1c40f;
+      --accent-amber: #e67e22;
+      --accent-blue: #3498db;
+      --accent-green: #2ecc71;
+      --accent-red: #e74c3c;
+      --text-main: #f0f3f6;
+      --text-muted: #a0aec0;
+      --border-color: #3b4a5d;
+      --border-gold: #c8963e;
+      --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Cinzel", "Georgia", serif;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+
+    body {
+      font-family: var(--font-ui);
+      background-color: var(--bg-dark);
+      color: var(--text-main);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100vw;
+    }
+
+    /* Top HUD */
+    header#hud-top {
+      height: 54px;
+      background: linear-gradient(180deg, #222c3a 0%, #141b24 100%);
+      border-bottom: 2px solid var(--border-gold);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+    }
+
+    .civ-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: "Georgia", serif;
+      font-weight: bold;
+      font-size: 16px;
+      letter-spacing: 0.5px;
+      color: #fff;
+      text-shadow: 1px 1px 2px #000;
+    }
+
+    .civ-flag {
+      width: 26px;
+      height: 26px;
+      border-radius: 4px;
+      border: 2px solid var(--accent-gold);
+      box-shadow: 0 0 6px rgba(0,0,0,0.5);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+    }
+
+    .hud-resources {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      background: rgba(10, 14, 20, 0.6);
+      padding: 5px 16px;
+      border-radius: 20px;
+      border: 1px solid var(--border-color);
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .res-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .res-item.gold { color: #f1c40f; }
+    .res-item.cities { color: #2ecc71; }
+    .res-item.units { color: #9b59b6; }
+    .res-item.turn { color: #e67e22; font-weight: bold; }
+
+    .hud-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn-hud {
+      background: #2b394a;
+      color: #ecf0f1;
+      border: 1px solid var(--border-color);
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      border-radius: 5px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.15s ease;
+    }
+    .btn-hud:hover {
+      background: #3b4d63;
+      border-color: var(--accent-gold);
+      color: #fff;
+    }
+
+    button.btn-next-turn {
+      background: linear-gradient(135deg, #d35400, #b94a00);
+      border: 1px solid var(--accent-gold);
+      color: #fff;
+      padding: 7px 18px;
+      font-family: "Georgia", serif;
+      font-weight: bold;
+      font-size: 14px;
+      border-radius: 5px;
+      cursor: pointer;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+      transition: all 0.15s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button.btn-next-turn:hover {
+      background: linear-gradient(135deg, #e67e22, #d35400);
+      transform: translateY(-1px);
+      box-shadow: 0 0 10px rgba(243, 156, 18, 0.4);
+    }
+    button.btn-next-turn:active {
+      transform: translateY(1px);
+    }
+
+    /* Main Container */
+    #main-container {
+      display: flex;
+      flex: 1;
+      height: calc(100vh - 54px);
+      position: relative;
+    }
+
+    /* Viewport / Canvas */
+    #game-canvas-wrapper {
+      flex: 1;
+      height: 100%;
+      position: relative;
+      background-color: #080c10;
+      overflow: hidden;
+    }
+
+    canvas#game-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    canvas#game-canvas:active {
+      cursor: grabbing;
+    }
+
+    /* Right Sidebar / Panels */
+    #sidebar-right {
+      width: 330px;
+      background: var(--bg-panel);
+      border-left: 2px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding: 12px;
+      overflow-y: auto;
+      z-index: 5;
+      box-shadow: -3px 0 12px rgba(0,0,0,0.4);
+    }
+
+    .panel-card {
+      background: var(--bg-panel-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      padding: 12px;
+      font-size: 13px;
+    }
+
+    .panel-card h3 {
+      font-family: "Georgia", serif;
+      font-size: 14px;
+      color: var(--accent-gold);
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 5px;
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .yield-badges {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+
+    .yield-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      padding: 2px 7px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: bold;
+    }
+    .yield-food { background: rgba(46, 204, 113, 0.2); color: #2ecc71; border: 1px solid #2ecc71; }
+    .yield-prod { background: rgba(230, 126, 34, 0.2); color: #e67e22; border: 1px solid #e67e22; }
+    .yield-gold { background: rgba(241, 196, 15, 0.2); color: #f1c40f; border: 1px solid #f1c40f; }
+
+    /* Action Buttons */
+    .btn-action {
+      width: 100%;
+      background: #2f3e50;
+      color: white;
+      border: 1px solid #485c74;
+      padding: 8px;
+      border-radius: 5px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+      margin-top: 6px;
+      transition: background 0.15s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn-action:hover:not(:disabled) {
+      background: #3e526a;
+      border-color: var(--accent-gold);
+    }
+    .btn-action:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .btn-action.primary {
+      background: linear-gradient(135deg, #27ae60, #2ecc71);
+      border: 1px solid #27ae60;
+    }
+    .btn-action.danger {
+      background: linear-gradient(135deg, #c0392b, #e74c3c);
+      border: 1px solid #c0392b;
+    }
+
+    /* Production Item in City */
+    .prod-list {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 8px;
+      max-height: 170px;
+      overflow-y: auto;
+    }
+    .prod-item {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid #3d4f63;
+      padding: 6px 10px;
+      border-radius: 5px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      font-size: 12px;
+      transition: all 0.1s;
+    }
+    .prod-item:hover {
+      background: rgba(52, 152, 219, 0.25);
+      border-color: #3498db;
+    }
+    .prod-item.active {
+      background: rgba(243, 156, 18, 0.2);
+      border-color: var(--accent-gold);
+      font-weight: bold;
+    }
+
+    /* Log Box */
+    #log-container {
+      flex: 1;
+      min-height: 110px;
+      background: rgba(0,0,0,0.4);
+      border: 1px solid var(--border-color);
+      border-radius: 5px;
+      padding: 8px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.4;
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 4px;
+    }
+    .log-entry {
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      padding-bottom: 2px;
+    }
+    .log-turn {
+      color: var(--accent-gold);
+      font-weight: bold;
+    }
+    .log-combat { color: #ff6b6b; }
+    .log-city { color: #51cf66; }
+    .log-info { color: #bdc3c7; }
+
+    /* Controls Hint */
+    #controls-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      background: rgba(15, 20, 28, 0.85);
+      border: 1px solid var(--border-color);
+      padding: 7px 12px;
+      border-radius: 5px;
+      font-size: 11px;
+      color: var(--text-muted);
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    .key-badge {
+      background: #2b394a;
+      color: #fff;
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: monospace;
+      font-weight: bold;
+      border: 1px solid #4a5d74;
+    }
+
+    .health-bar {
+      height: 6px;
+      background: #7f1d1d;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .health-bar-fill {
+      height: 100%;
+      background: #2ecc71;
+    }
+
+    .progress-bar {
+      height: 6px;
+      background: #1e293b;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    .progress-bar-fill {
+      height: 100%;
+      background: #e67e22;
+    }
+
+    /* Modal / Civilopédia Dialog */
+    .modal-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(0, 0, 0, 0.75);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+    }
+    .modal-content {
+      background: var(--bg-panel);
+      border: 2px solid var(--border-gold);
+      border-radius: 8px;
+      width: 820px;
+      max-width: 95vw;
+      max-height: 88vh;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+      overflow: hidden;
+    }
+    .modal-header {
+      background: linear-gradient(180deg, #2a3748 0%, #1a222d 100%);
+      padding: 12px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--border-gold);
+    }
+    .modal-header h2 {
+      font-family: "Georgia", serif;
+      font-size: 18px;
+      color: var(--accent-gold);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-close-modal {
+      background: transparent;
+      border: none;
+      color: #cbd5e1;
+      font-size: 20px;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    .btn-close-modal:hover { color: #fff; }
+
+    .modal-body {
+      display: flex;
+      flex: 1;
+      overflow: hidden;
+    }
+    .doc-nav {
+      width: 200px;
+      background: #141c26;
+      border-right: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      padding: 8px 0;
+    }
+    .doc-nav-item {
+      padding: 10px 14px;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-left: 3px solid transparent;
+      transition: all 0.15s;
+    }
+    .doc-nav-item:hover {
+      background: rgba(255,255,255,0.04);
+      color: #fff;
+    }
+    .doc-nav-item.active {
+      background: rgba(241, 196, 15, 0.12);
+      color: var(--accent-gold);
+      border-left-color: var(--accent-gold);
+      font-weight: bold;
+    }
+    .doc-content {
+      flex: 1;
+      padding: 20px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.6;
+      color: #e2e8f0;
+    }
+    .doc-content h3 {
+      font-family: "Georgia", serif;
+      color: var(--accent-gold);
+      font-size: 16px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 4px;
+    }
+    .doc-content p {
+      margin-bottom: 12px;
+    }
+    .doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0;
+      font-size: 12px;
+    }
+    .doc-table th, .doc-table td {
+      border: 1px solid var(--border-color);
+      padding: 6px 10px;
+      text-align: left;
+    }
+    .doc-table th {
+      background: #243040;
+      color: var(--accent-gold);
+    }
+    .doc-table tr:nth-child(even) {
+      background: rgba(255,255,255,0.02);
+    }
+
+    /* Toast Notification */
+    #toast-notification {
+      position: fixed;
+      top: 66px;
+      right: 20px;
+      background: #1e293b;
+      border: 1px solid var(--border-gold);
+      color: #fff;
+      padding: 10px 16px;
+      border-radius: 6px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+      font-size: 13px;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      z-index: 200;
+      animation: fadeIn 0.2s ease-out;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Start Screen */
+    #modal-start {
+      z-index: 1000;
+      background: radial-gradient(circle at center, rgba(15, 23, 42, 0.95) 0%, rgba(5, 8, 15, 0.99) 100%);
+    }
+
+    .start-content {
+      width: 960px;
+      max-width: 96vw;
+      background: linear-gradient(180deg, #1e2837 0%, #111722 100%);
+      border: 3px solid var(--border-gold);
+      border-radius: 12px;
+      box-shadow: 0 15px 50px rgba(0, 0, 0, 0.9), 0 0 30px rgba(241, 196, 15, 0.2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .start-header {
+      background: linear-gradient(180deg, #2a374a 0%, #192230 100%);
+      padding: 22px 24px 16px 24px;
+      text-align: center;
+      border-bottom: 2px solid var(--border-gold);
+      position: relative;
+    }
+
+    .start-title {
+      font-family: "Georgia", serif;
+      font-size: 28px;
+      color: var(--accent-gold);
+      text-shadow: 2px 2px 8px rgba(0, 0, 0, 0.8), 0 0 12px rgba(241, 196, 15, 0.4);
+      letter-spacing: 1.5px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .start-subtitle {
+      color: #cbd5e1;
+      font-size: 14px;
+      margin-top: 6px;
+      font-style: italic;
+    }
+
+    .civ-select-container {
+      padding: 20px 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      max-height: 70vh;
+      overflow-y: auto;
+    }
+
+    .civ-select-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .civ-select-card {
+      background: rgba(20, 28, 40, 0.85);
+      border: 2px solid #334155;
+      border-radius: 8px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .civ-select-card:hover {
+      transform: translateY(-4px);
+      border-color: #94a3b8;
+      background: rgba(30, 41, 59, 0.95);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    }
+
+    .civ-select-card.selected {
+      border-color: var(--accent-gold);
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.95) 0%, rgba(20, 28, 40, 0.95) 100%);
+      box-shadow: 0 0 0 2px var(--accent-gold), 0 8px 25px rgba(241, 196, 15, 0.25);
+    }
+
+    .civ-card-badge {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .civ-card-flag {
+      width: 44px;
+      height: 44px;
+      border-radius: 8px;
+      border: 2px solid var(--accent-gold);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+    }
+
+    .civ-card-names h3 {
+      font-family: "Georgia", serif;
+      font-size: 16px;
+      color: #fff;
+      margin-bottom: 2px;
+    }
+
+    .civ-card-leader {
+      font-size: 12px;
+      color: var(--accent-gold);
+      font-weight: 500;
+    }
+
+    .civ-card-trait {
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 6px;
+      padding: 8px 10px;
+      border-left: 3px solid var(--accent-amber);
+    }
+
+    .civ-card-trait-name {
+      font-size: 12px;
+      font-weight: bold;
+      color: #f8fafc;
+      margin-bottom: 3px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .civ-card-trait-desc {
+      font-size: 11px;
+      color: #94a3b8;
+      line-height: 1.4;
+    }
+
+    .civ-card-footer {
+      margin-top: auto;
+      font-size: 11px;
+      color: #64748b;
+      display: flex;
+      justify-content: space-between;
+      padding-top: 8px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .start-footer {
+      padding: 16px 24px 20px 24px;
+      border-top: 2px solid var(--border-gold);
+      background: linear-gradient(180deg, #192230 0%, #111722 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .btn-start-game {
+      background: linear-gradient(135deg, #f39c12 0%, #d35400 100%);
+      color: #fff;
+      font-family: "Georgia", serif;
+      font-size: 16px;
+      font-weight: bold;
+      padding: 12px 28px;
+      border-radius: 6px;
+      border: 2px solid var(--accent-gold);
+      cursor: pointer;
+      box-shadow: 0 4px 15px rgba(243, 156, 18, 0.4);
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .btn-start-game:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(243, 156, 18, 0.6);
+      background: linear-gradient(135deg, #f1c40f 0%, #e67e22 100%);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Bar HUD -->
+  <header id="hud-top">
+    <div class="civ-badge" id="btn-civ-badge" style="cursor: pointer;" title="Changer de Civilisation / Nouvelle Partie">
+      <div id="player-flag" class="civ-flag" style="background: #2980b9;">🦅</div>
+      <div style="display: flex; flex-direction: column;">
+        <span id="player-civ-name">Empire Romain</span>
+        <span id="player-leader-name" style="font-size: 11px; color: var(--accent-gold); font-weight: normal; font-family: sans-serif;">Jules César</span>
+      </div>
+    </div>
+
+    <div class="hud-resources">
+      <div class="res-item gold" title="Trésorerie & Revenus par tour">
+        <span>🪙</span> <span id="res-gold">50 (+5)</span>
+      </div>
+      <div class="res-item cities" title="Nombre de cités">
+        <span>🏛️</span> <span id="res-cities">0</span>
+      </div>
+      <div class="res-item units" title="Unités actives">
+        <span>⚔️</span> <span id="res-units">2</span>
+      </div>
+      <div class="res-item turn" title="Tour actuel">
+        <span>⏳</span> Tour <span id="res-turn">1</span>
+      </div>
+    </div>
+
+    <div class="hud-actions">
+      <button id="btn-open-start" class="btn-hud" title="Nouvelle Partie & Choix de Civilisation (N)">
+        <span>🏛️</span> Civilisations
+      </button>
+      <button id="btn-open-doc" class="btn-hud" title="Guide & Civilopédia (F1)">
+        <span>📖</span> Civilopédia
+      </button>
+      <button id="btn-quick-save" class="btn-hud" title="Sauvegarde locale (Ctrl+S)">
+        <span>💾</span> Sauvegarder
+      </button>
+      <button id="btn-quick-load" class="btn-hud" title="Charger la partie (Ctrl+L)">
+        <span>📂</span> Charger
+      </button>
+      <button id="btn-export-save" class="btn-hud" title="Exporter fichier JSON">
+        <span>⬇️</span> Exporter
+      </button>
+      <label class="btn-hud" style="cursor: pointer; margin-bottom: 0;" title="Importer fichier JSON">
+        <span>⬆️</span> Importer
+        <input type="file" id="file-import-save" accept=".json" style="display: none;">
+      </label>
+      <button id="btn-next-turn" class="btn-next-turn" title="Fin de Tour (Espace ou Entrée)">
+        <span>Fin de tour</span> ➔
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Area -->
+  <div id="main-container">
+    <div id="game-canvas-wrapper">
+      <canvas id="game-canvas"></canvas>
+      <div id="controls-hint">
+        💡 <b>Contrôles :</b> Clic pour sélectionner/déplacer • Glisser pour naviguer • <span class="key-badge">Espace</span> Fin de tour • <span class="key-badge">F1</span> Civilopédia • <span class="key-badge">Ctrl+S</span> Sauver
+      </div>
+    </div>
+
+    <!-- Right Sidebar Inspector & Controls -->
+    <aside id="sidebar-right">
+      
+      <!-- Unit Selection Info -->
+      <div id="panel-unit" class="panel-card" style="display: none;">
+        <h3>
+          <span id="unit-name">Guerrier</span>
+          <span id="unit-owner-badge" style="font-size: 11px; padding: 2px 6px; border-radius: 4px;"></span>
+        </h3>
+        <div id="unit-stats">
+          <div>Points de mouvement : <b id="unit-pm">2 / 2</b></div>
+          <div>Force de combat : <b id="unit-str">10</b></div>
+          <div style="margin-top: 4px;">Points de vie : <span id="unit-hp">100 / 100</span></div>
+          <div class="health-bar"><div id="unit-hp-bar" class="health-bar-fill" style="width: 100%;"></div></div>
+        </div>
+        <div id="unit-actions" style="margin-top: 10px; display: flex; flex-direction: column; gap: 4px;">
+          <button id="btn-found-city" class="btn-action primary" style="display: none;">🏛️ Fonder une Cité</button>
+          <button id="btn-trade-route" class="btn-action" style="display: none; background: #8e44ad;">🐪 Établir Route Commerciale (+3🪙 / +2🔬)</button>
+          <button id="btn-help-wonder" class="btn-action" style="display: none; background: #d35400;">🐪 Aider Chantier (+40 🔨)</button>
+          <button id="btn-skip-unit" class="btn-action">💤 Mettre en veille / Passer</button>
+        </div>
+      </div>
+
+      <!-- City Selection Info -->
+      <div id="panel-city" class="panel-card" style="display: none;">
+        <h3>
+          <span id="city-name">Rome</span>
+          <span id="city-pop" style="color: #2ecc71;">Pop: 1</span>
+        </h3>
+
+        <!-- City Mood / Disorder Alert -->
+        <div id="city-status-badge" style="margin-bottom: 6px; font-weight: bold; font-size: 11px; padding: 4px 8px; border-radius: 4px; display: none;"></div>
+
+        <!-- Citizens Graphic Row (Authentic Civ II) -->
+        <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 2px;">Citoyens :</div>
+        <div id="city-citizens-row" style="display: flex; gap: 5px; align-items: center; margin-bottom: 8px; padding: 4px 8px; background: rgba(0,0,0,0.35); border-radius: 4px; font-size: 15px; border: 1px solid #334155;"></div>
+
+        <div style="font-size: 12px; line-height: 1.6;">
+          <div>🌾 Nourriture : <b id="city-food-growth">+2 / tour</b> (Stock: <span id="city-food-stock">0/25</span>)</div>
+          <div class="progress-bar"><div id="city-food-bar" class="progress-bar-fill" style="background:#2ecc71; width: 0%;"></div></div>
+
+          <div style="margin-top: 6px;">🔨 Production : <b id="city-prod-stat">+4 / tour</b></div>
+          <div>🪙 Or généré : <b id="city-gold-stat">+2 / tour</b></div>
+
+          <!-- Trade routes box -->
+          <div id="city-routes-box" style="font-size: 11px; color: #f1c40f; margin-top: 4px; padding: 3px 6px; background: rgba(241,196,15,0.1); border-radius: 3px; display: none;"></div>
+
+          <div style="margin-top: 8px; font-weight: bold;">
+            En cours : <span id="city-cur-prod-name" style="color: var(--accent-gold);">Guerrier</span>
+            (<span id="city-cur-prod-turns">3 tours</span>)
+          </div>
+          <div class="progress-bar"><div id="city-prod-bar" class="progress-bar-fill" style="width: 0%;"></div></div>
+        </div>
+
+        <!-- Specialists Controls -->
+        <div style="margin-top: 10px; border-top: 1px solid var(--border-color); padding-top: 6px;">
+          <div style="font-weight: bold; font-size: 11px; color: var(--accent-gold); margin-bottom: 4px;">👥 SPÉCIALISTES URBAINS :</div>
+          <div style="display: flex; flex-direction: column; gap: 4px; font-size: 11px;">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🔬 Savants (+3 🔬) : <b id="spec-sci-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-sci-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-sci-plus">+</button>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🪙 Percepteurs (+3 🪙) : <b id="spec-tax-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-tax-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-tax-plus">+</button>
+              </div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+              <span>🎭 Artistes (+2 😊) : <b id="spec-ent-count">0</b></span>
+              <div style="display: flex; gap: 3px;">
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-ent-minus">-</button>
+                <button class="btn-hud" style="padding: 1px 6px; font-size: 11px;" id="btn-ent-plus">+</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-top: 10px; font-weight: bold; font-size: 12px;">Choisir la production :</div>
+        <div id="city-prod-list" class="prod-list">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+      <!-- Tile Selection Info -->
+      <div id="panel-tile" class="panel-card">
+        <h3>
+          <span>📍 Case (<span id="tile-coord">0, 0</span>)</span>
+          <span id="tile-biome-badge" style="font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: bold;">Plaines</span>
+        </h3>
+        <div style="font-size: 12px; line-height: 1.6;">
+          <div>Terrain : <b id="tile-biome-desc">Plaines fertiles</b></div>
+          <div>Coût de mouvement : <b id="tile-move-cost" style="color: var(--accent-amber);">1 PM</b></div>
+          <div>Territoire : <b id="tile-owner">Terres sauvages (Neutre)</b></div>
+          <div id="tile-city-link" style="display: none; color: #2ecc71;">🏛️ Rattachée à : <b id="tile-city-name">Rome</b></div>
+        </div>
+
+        <div style="margin-top: 8px; border-top: 1px solid var(--border-color); padding-top: 6px;">
+          <div style="font-weight: bold; font-size: 11px; color: var(--accent-gold); margin-bottom: 4px;">🌾 RESSOURCES & RENDEMENTS :</div>
+          <div class="yield-badges">
+            <span class="yield-badge yield-food" title="Nourriture par tour">🌾 <span id="yield-f">2</span></span>
+            <span class="yield-badge yield-prod" title="Production par tour">🔨 <span id="yield-p">1</span></span>
+            <span class="yield-badge yield-gold" title="Or et commerce par tour">🪙 <span id="yield-g">1</span></span>
+          </div>
+          <div id="yield-breakdown" style="font-size: 11px; color: var(--text-muted); margin-top: 5px;"></div>
+        </div>
+
+        <!-- Special Resource Box -->
+        <div id="tile-resource-card" style="margin-top: 8px; background: rgba(241, 196, 15, 0.1); border: 1px solid var(--border-gold); padding: 6px 10px; border-radius: 5px; display: none;">
+          <div style="font-weight: bold; color: var(--accent-gold); font-size: 12px; display: flex; align-items: center; gap: 5px;">
+            <span id="tile-res-icon">🌾</span> <span id="tile-res-name">Blé Doré</span>
+          </div>
+          <div id="tile-res-bonus" style="font-size: 11px; color: #ecf0f1; margin-top: 2px;">+2 Nourriture par tour</div>
+        </div>
+
+        <!-- Infrastructure Status -->
+        <div id="tile-infra" style="margin-top: 8px; font-size: 11px; color: var(--text-muted);">
+          <span>🛣️ Infrastructure : <b id="tile-road-status">Aucune route</b></span>
+        </div>
+      </div>
+
+      <!-- Turn Events & Logs -->
+      <div class="panel-card" style="flex: 1; display: flex; flex-direction: column;">
+        <h3>Journal d'événements</h3>
+        <div id="log-container">
+          <!-- Populated by JS -->
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- Modal Civilopédia / Documentation -->
+  <div id="modal-doc" class="modal-overlay">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2><span>📜</span> Civilopédia & Guide du Jeu</h2>
+        <button id="btn-close-doc" class="btn-close-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <nav class="doc-nav">
+          <div class="doc-nav-item active" data-tab="guide">🚀 Guide & Raccourcis</div>
+          <div class="doc-nav-item" data-tab="biomes">🗺️ Terrains & Ressources</div>
+          <div class="doc-nav-item" data-tab="units">⚔️ Unités & Combat</div>
+          <div class="doc-nav-item" data-tab="cities">🏛️ Villes & Bâtiments</div>
+          <div class="doc-nav-item" data-tab="saves">💾 Sauvegardes</div>
+        </nav>
+        <div class="doc-content">
+          <!-- Tab 1: Guide -->
+          <div id="tab-guide" class="doc-tab-pane">
+            <h3>Objectif & Règles de Base</h3>
+            <p>Bienvenue dans ce prototype 4X rétro inspiré des grands classiques de la stratégie au tour par tour ! Votre but est d'explorer la carte, d'étendre votre territoire en fondant des cités et de dominer vos adversaires.</p>
+            
+            <h3>Raccourcis Clavier</h3>
+            <table class="doc-table">
+              <tr><th>Touche</th><th>Action</th></tr>
+              <tr><td><span class="key-badge">Espace</span> ou <span class="key-badge">Entrée</span></td><td>Terminer le tour en cours</td></tr>
+              <tr><td><span class="key-badge">F1</span></td><td>Ouvrir / Fermer la Civilopédia</td></tr>
+              <tr><td><span class="key-badge">Ctrl + S</span></td><td>Sauvegarde rapide locale</td></tr>
+              <tr><td><span class="key-badge">Ctrl + L</span></td><td>Chargement rapide de la dernière sauvegarde</td></tr>
+              <tr><td><span class="key-badge">Échap</span></td><td>Désélectionner l'unité ou la case active</td></tr>
+            </table>
+
+            <h3>Déplacements & Visibilité</h3>
+            <p>Chaque unité dispose de <b>Points de Mouvement (PM)</b> réinitialisés à chaque tour. Traverser des plaines ou prairies coûte 1 PM, tandis que les forêts et collines coûtent 2 PM. Le brouillard de guerre masque les zones non explorées.</p>
+          </div>
+
+          <!-- Tab 2: Biomes -->
+          <div id="tab-biomes" class="doc-tab-pane" style="display: none;">
+            <h3>Types de Terrains & Rendements</h3>
+            <table class="doc-table">
+              <tr><th>Terrain</th><th>Nourriture 🌾</th><th>Production 🔨</th><th>Or 🪙</th><th>Coût PM</th><th>Description</th></tr>
+              <tr><td><b>Plaines</b></td><td>2</td><td>1</td><td>1</td><td>1</td><td>Terres équilibrées et fertiles.</td></tr>
+              <tr><td><b>Prairie</b></td><td>3</td><td>0</td><td>0</td><td>1</td><td>Favorise une croissance démographique rapide.</td></tr>
+              <tr><td><b>Forêt</b></td><td>1</td><td>2</td><td>0</td><td>2</td><td>Excellente source de bois de construction.</td></tr>
+              <tr><td><b>Collines</b></td><td>0</td><td>3</td><td>1</td><td>2</td><td>Riche en minerais, parfaite pour la production.</td></tr>
+              <tr><td><b>Désert</b></td><td>0</td><td>0</td><td>1</td><td>Terres arides peu productives.</td></tr>
+              <tr><td><b>Montagnes</b></td><td>0</td><td>0</td><td>0</td><td>Infranchissable</td><td>Barrière naturelle infranchissable.</td></tr>
+              <tr><td><b>Océan / Côte</b></td><td>1 - 2</td><td>0</td><td>1 - 2</td><td>Infranchissable</td><td>Voies maritimes côtières.</td></tr>
+            </table>
+
+            <h3>Ressources Spéciales</h3>
+            <p>Certaines cases abritent des ressources uniques apportant des bonus considérables :</p>
+            <ul>
+              <li>🌾 <b>Blé Doré</b> : +2 Nourriture</li>
+              <li>🦬 <b>Bisons & Gibier</b> : +1 Nourriture, +1 Production</li>
+              <li>⛏️ <b>Mines de Fer / Or</b> : +2 Production, +2 Or</li>
+              <li>🐟 <b>Bancs de Poissons</b> : +2 Nourriture, +1 Or</li>
+            </ul>
+          </div>
+
+          <!-- Tab 3: Units -->
+          <div id="tab-units" class="doc-tab-pane" style="display: none;">
+            <h3>Unités Disponibles</h3>
+            <table class="doc-table">
+              <tr><th>Unité</th><th>Coût 🔨</th><th>Force</th><th>PM</th><th>PV</th><th>Rôle & Capacités</th></tr>
+              <tr><td><b>🏕️ Colon</b></td><td>45</td><td>2</td><td>2</td><td>50</td><td>Permet de fonder une nouvelle cité sur n'importe quelle case terrestre libre.</td></tr>
+              <tr><td><b>⚔️ Guerrier</b></td><td>30</td><td>10</td><td>2</td><td>100</td><td>Unité de corps-à-corps polyvalente, inflige et subit des dégâts de riposte.</td></tr>
+              <tr><td><b>🏹 Archer</b></td><td>40</td><td>7 (Tir 12)</td><td>2</td><td>80</td><td>Attaque à distance (portée 2 hexagones) sans subir de riposte.</td></tr>
+              <tr><td><b>🐎 Cavalier</b></td><td>45</td><td>12</td><td>3</td><td>90</td><td>Unité rapide idéale pour les raids et la reconnaissance.</td></tr>
+            </table>
+
+            <h3>Mécanisme de Combat</h3>
+            <p>Les dégâts sont proportionnels au rapport de force entre l'attaquant et le défenseur avec un facteur aléatoire (±15%). Au corps-à-corps, le défenseur riposte immédiatement. Les unités se soignent doucement chaque tour lorsqu'elles restent immobiles.</p>
+          </div>
+
+          <!-- Tab 4: Cities -->
+          <div id="tab-cities" class="doc-tab-pane" style="display: none;">
+            <h3>Gestion des Cités</h3>
+            <p>Fonder une cité annexe immédiatement les 6 cases hexagonales adjacentes à son centre.</p>
+            <ul>
+              <li><b>Croissance :</b> Chaque citoyen consomme 2 🌾 de nourriture par tour. L'excédent s'accumule dans le grenier pour faire grandir la ville (Seuil : <code>15 + Pop × 10</code>).</li>
+              <li><b>Production :</b> Sert à entraîner des unités ou ériger des bâtiments.</li>
+              <li><b>Trésorerie :</b> L'or généré alimente le trésor royal et permet l'entretien de l'empire.</li>
+            </ul>
+
+            <h3>Bâtiments Constructibles</h3>
+            <table class="doc-table">
+              <tr><th>Bâtiment</th><th>Coût 🔨</th><th>Effet</th></tr>
+              <tr><td><b>🌾 Grenier</b></td><td>35</td><td>+2 Nourriture par tour pour stimuler la démographie.</td></tr>
+              <tr><td><b>🔨 Atelier</b></td><td>45</td><td>+3 Production par tour pour bâtir plus vite.</td></tr>
+              <tr><td><b>🪙 Marché</b></td><td>50</td><td>+4 Or par tour pour financer vos projets.</td></tr>
+              <tr><td><b>⚔️ Caserne</b></td><td>40</td><td>+1 Force et régénération accrue pour toutes les unités créées.</td></tr>
+            </table>
+          </div>
+
+          <!-- Tab 5: Saves -->
+          <div id="tab-saves" class="doc-tab-pane" style="display: none;">
+            <h3>Sauvegarde & Persistance</h3>
+            <p>Le jeu intègre plusieurs modes de sauvegarde fiables :</p>
+            <ul>
+              <li><b>Sauvegarde Automatique :</b> L'état complet de la partie est enregistré à chaque fin de tour dans le <code>localStorage</code> de votre navigateur.</li>
+              <li><b>Sauvegarde Rapide (<span class="key-badge">Ctrl+S</span>) :</b> Enregistre manuellement dans le navigateur avec confirmation.</li>
+              <li><b>Export JSON :</b> Téléchargez un fichier <code>.json</code> contenant la totalité de votre partie (carte, brouillard, unités, villes, scores).</li>
+              <li><b>Import JSON :</b> Reprenez une partie exportée à tout moment depuis n'importe quel ordinateur !</li>
+            </ul>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Start Screen & Civilization Selection -->
+  <div id="modal-start" class="modal-overlay" style="display: flex;">
+    <div class="start-content">
+      <div class="start-header">
+        <div class="start-title">
+          <span>🏛️</span> CIVILIZATION II : L'AUBE DES EMPIRES <span>🏛️</span>
+        </div>
+        <div class="start-subtitle">
+          Sélectionnez votre civilisation et menez votre peuple vers la gloire éternelle
+        </div>
+      </div>
+
+      <div class="civ-select-container">
+        <div id="civ-select-grid" class="civ-select-grid">
+          <!-- Populated dynamically by JS -->
+        </div>
+      </div>
+
+      <div class="start-footer">
+        <div style="font-size: 13px; color: #cbd5e1; display: flex; align-items: center; gap: 8px;">
+          <span>👑 Civilisation choisie :</span>
+          <b id="start-selected-civ-name" style="color: var(--accent-gold); font-size: 15px;">Empire Romain</b>
+        </div>
+        <button id="btn-confirm-start" class="btn-start-game">
+          <span>Fonder votre Empire</span> ➔
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-notification">
+    <span id="toast-icon">💾</span>
+    <span id="toast-message">Partie sauvegardée avec succès !</span>
+  </div>
+
+  <script>
+    /* ==========================================================================
+       1. GAME CONSTANTS & DATA DEFINITIONS
+       ========================================================================== */
+
+    const GRID_COLS = 16;
+    const GRID_ROWS = 14;
+    const HEX_RADIUS = 38; // Radius for hexagonal rendering
+
+    const CIVILIZATIONS = {
+      ROME: {
+        id: 'rome',
+        key: 'ROME',
+        name: 'Empire Romain',
+        leader: 'Jules César',
+        title: 'Consul & Imperator',
+        flag: '🦅',
+        color: '#2980b9',
+        shieldColor: '#1f618d',
+        textColor: '#ffffff',
+        cityName: 'Rome',
+        cityNames: ['Rome', 'Capoue', 'Ravenne', 'Mediolanum', 'Pompéi', 'Ostie'],
+        trait: 'Discipline de Fer',
+        description: '+1 Production 🔨 dans chaque ville et légionnaires d\'élite.',
+        bonusProd: 1,
+        bonusFood: 0,
+        bonusGold: 0
+      },
+      EGYPT: {
+        id: 'egypt',
+        key: 'EGYPT',
+        name: 'Égypte Antique',
+        leader: 'Cléopâtre VII',
+        title: 'Pharaonne du Nil',
+        flag: '𓂀',
+        color: '#f39c12',
+        shieldColor: '#d68910',
+        textColor: '#000000',
+        cityName: 'Thèbes',
+        cityNames: ['Thèbes', 'Alexandrie', 'Memphis', 'Héliopolis', 'Gizeh', 'Louxor'],
+        trait: 'Bénédiction du Nil',
+        description: '+1 Nourriture 🌾 dans chaque ville et grand savoir antique.',
+        bonusProd: 0,
+        bonusFood: 1,
+        bonusGold: 0
+      },
+      GREECE: {
+        id: 'greece',
+        key: 'GREECE',
+        name: 'Grèce Antique',
+        leader: 'Alexandre le Grand',
+        title: 'Stratège & Conquérant',
+        flag: '🏛️',
+        color: '#16a085',
+        shieldColor: '#117a65',
+        textColor: '#ffffff',
+        cityName: 'Athènes',
+        cityNames: ['Athènes', 'Sparte', 'Corinthe', 'Thèbes', 'Delphes', 'Olympie'],
+        trait: 'Philosophie & Stratégie',
+        description: '+1 Science et cavalerie rapide à travers le monde.',
+        bonusProd: 0,
+        bonusFood: 0,
+        bonusGold: 1
+      },
+      BABYLON: {
+        id: 'babylon',
+        key: 'BABYLON',
+        name: 'Empire Babylonien',
+        leader: 'Hammourabi',
+        title: 'Grand Législateur',
+        flag: '📜',
+        color: '#8e44ad',
+        shieldColor: '#6c3483',
+        textColor: '#ffffff',
+        cityName: 'Babylone',
+        cityNames: ['Babylone', 'Ur', 'Ninive', 'Uruk', 'Assur', 'Lagash'],
+        trait: 'Code des Lois & Trésor',
+        description: '+2 Or 🪙 par tour dès le premier tour.',
+        bonusProd: 0,
+        bonusFood: 0,
+        bonusGold: 2
+      }
+    };
+
+    // Biomes with vintage palette inspired by Civilization II
+    const BIOMES = {
+      OCEAN: {
+        id: 'OCEAN',
+        name: 'Océan',
+        baseColor: '#1a4478',
+        accentColor: '#123158',
+        food: 1, prod: 0, gold: 2,
+        moveCost: Infinity, passable: false
+      },
+      COAST: {
+        id: 'COAST',
+        name: 'Côte',
+        baseColor: '#2b6fb5',
+        accentColor: '#1e528a',
+        food: 2, prod: 0, gold: 1,
+        moveCost: Infinity, passable: false
+      },
+      PLAINS: {
+        id: 'PLAINS',
+        name: 'Plaines',
+        baseColor: '#8a733e',
+        accentColor: '#a2884a',
+        food: 2, prod: 1, gold: 1,
+        moveCost: 1, passable: true
+      },
+      GRASSLAND: {
+        id: 'GRASSLAND',
+        name: 'Prairie',
+        baseColor: '#457f2c',
+        accentColor: '#539635',
+        food: 3, prod: 0, gold: 0,
+        moveCost: 1, passable: true
+      },
+      FOREST: {
+        id: 'FOREST',
+        name: 'Forêt',
+        baseColor: '#27521e',
+        accentColor: '#1b3b15',
+        food: 1, prod: 2, gold: 0,
+        moveCost: 2, passable: true
+      },
+      HILLS: {
+        id: 'HILLS',
+        name: 'Collines',
+        baseColor: '#78623d',
+        accentColor: '#5d4b2e',
+        food: 0, prod: 3, gold: 1,
+        moveCost: 2, passable: true
+      },
+      DESERT: {
+        id: 'DESERT',
+        name: 'Désert',
+        baseColor: '#c59d48',
+        accentColor: '#daa94b',
+        food: 0, prod: 0, gold: 1,
+        moveCost: 1, passable: true
+      },
+      MOUNTAIN: {
+        id: 'MOUNTAIN',
+        name: 'Montagnes',
+        baseColor: '#545d68',
+        accentColor: '#737f8d',
+        food: 0, prod: 0, gold: 0,
+        moveCost: Infinity, passable: false
+      }
+    };
+
+    const SPECIAL_RESOURCES = {
+      WHEAT: { id: 'WHEAT', name: 'Blé Doré', icon: '🌾', bonusFood: 2, bonusProd: 0, bonusGold: 0 },
+      BISON: { id: 'BISON', name: 'Gibier & Bisons', icon: '🦬', bonusFood: 1, bonusProd: 1, bonusGold: 0 },
+      MINE: { id: 'MINE', name: 'Mine de Fer / Or', icon: '⛏️', bonusFood: 0, bonusProd: 2, bonusGold: 2 },
+      FISH: { id: 'FISH', name: 'Banc de Poissons', icon: '🐟', bonusFood: 2, bonusProd: 0, bonusGold: 1 }
+    };
+
+    const FACTIONS = {
+      PLAYER: { id: 'player', name: 'Empire Romain', color: '#2980b9', flagBg: '#1a5276', textColor: '#fff', isAI: false },
+      EGYPT: { id: 'egypt', name: 'Égypte Antique', color: '#f39c12', flagBg: '#b9770e', textColor: '#000', isAI: true },
+      BARBARIAN: { id: 'barbarian', name: 'Tribus Barbares', color: '#c0392b', flagBg: '#922b21', textColor: '#fff', isAI: true }
+    };
+
+    const UNIT_TYPES = {
+      SETTLER: {
+        id: 'settler',
+        name: 'Colon',
+        symbol: '🏕️',
+        cost: 45,
+        maxHp: 50,
+        strength: 2,
+        maxMoves: 2,
+        canFound: true,
+        desc: 'Permet de fonder une nouvelle cité.'
+      },
+      WARRIOR: {
+        id: 'warrior',
+        name: 'Guerrier',
+        symbol: '⚔️',
+        cost: 30,
+        maxHp: 100,
+        strength: 10,
+        maxMoves: 2,
+        canFound: false,
+        desc: 'Infanterie lourde de base.'
+      },
+      ARCHER: {
+        id: 'archer',
+        name: 'Archer',
+        symbol: '🏹',
+        cost: 40,
+        maxHp: 80,
+        strength: 7,
+        rangeStrength: 12,
+        range: 2,
+        maxMoves: 2,
+        canFound: false,
+        desc: 'Tir à distance (portée 2 cases).'
+      },
+      HORSEMAN: {
+        id: 'horseman',
+        name: 'Cavalier',
+        symbol: '🐎',
+        cost: 45,
+        maxHp: 90,
+        strength: 12,
+        maxMoves: 3,
+        canFound: false,
+        desc: 'Cavalerie rapide (3 PM).'
+      },
+      TRIREME: {
+        id: 'trireme',
+        name: 'Trière Antique',
+        symbol: '⛵',
+        cost: 40,
+        maxHp: 80,
+        strength: 8,
+        maxMoves: 3,
+        isNaval: true,
+        canFound: false,
+        desc: 'Navire de guerre et d\'exploration maritime.'
+      },
+      CARAVAN: {
+        id: 'caravan',
+        name: 'Caravane Marchande',
+        symbol: '🐪',
+        cost: 45,
+        maxHp: 60,
+        strength: 1,
+        maxMoves: 2,
+        canTrade: true,
+        canFound: false,
+        desc: 'Établit des routes commerciales ou aide aux Merveilles.'
+      }
+    };
+
+    const BUILDINGS = {
+      GRANARY: { id: 'granary', name: 'Grenier', cost: 35, food: 2, prod: 0, gold: 0, happiness: 0, desc: '+2 Nourriture par tour.' },
+      TEMPLE: { id: 'temple', name: 'Temple Antique', cost: 40, food: 0, prod: 0, gold: 0, happiness: 2, desc: '+2 Bonheur des citoyens 😊' },
+      WORKSHOP: { id: 'workshop', name: 'Atelier / Forge', cost: 45, food: 0, prod: 3, gold: 0, happiness: 0, desc: '+3 Production par tour.' },
+      MARKET: { id: 'market', name: 'Marché', cost: 50, food: 0, prod: 0, gold: 4, happiness: 0, desc: '+4 Or par tour.' },
+      COLOSSEUM: { id: 'colosseum', name: 'Colisée / Arène', cost: 60, food: 0, prod: 0, gold: 0, happiness: 3, desc: '+3 Bonheur des citoyens 😊' },
+      BARRACKS: { id: 'barracks', name: 'Caserne', cost: 40, food: 0, prod: 1, gold: 0, happiness: 0, desc: '+1 Prod & bonus militaire.' }
+    };
+
+    /* ==========================================================================
+       2. GAME STATE
+       ========================================================================== */
+
+    let gameState = {
+      turn: 1,
+      grid: [], // 2D array [row][col]
+      units: [], // list of Unit objects
+      cities: [], // list of City objects
+      playerGold: 50,
+      selectedTile: null,
+      selectedUnit: null,
+      selectedCity: null,
+      reachableTiles: [],
+      attackableTargets: [],
+      camera: {
+        x: 0,
+        y: 0,
+        zoom: 1,
+        isDragging: false,
+        dragStartX: 0,
+        dragStartY: 0
+      },
+      fogMap: [] // 0: inexploré, 1: exploré, 2: visible
+    };
+
+    let nextUnitId = 1;
+    let nextCityId = 1;
+
+    /* ==========================================================================
+       3. HEXAGONAL MATH (Pointy-Topped Hex Grid)
+       ========================================================================== */
+
+    const HEX_WIDTH = Math.sqrt(3) * HEX_RADIUS;
+    const HEX_HEIGHT = 2 * HEX_RADIUS;
+
+    function hexToPixel(col, row) {
+      const x = col * HEX_WIDTH + (row % 2 ? HEX_WIDTH / 2 : 0);
+      const y = row * (HEX_HEIGHT * 0.75);
+      return { x, y };
+    }
+
+    function pixelToHex(px, py) {
+      let closestCol = 0, closestRow = 0, minDist = Infinity;
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          const { x, y } = hexToPixel(c, r);
+          const dist = Math.hypot(px - x, py - y);
+          if (dist < minDist) {
+            minDist = dist;
+            closestCol = c;
+            closestRow = r;
+          }
+        }
+      }
+      return { col: closestCol, row: closestRow };
+    }
+
+    function getHexNeighbors(col, row) {
+      const isOdd = row % 2 !== 0;
+      const offsets = isOdd ? [
+        [0, -1], [1, -1],
+        [-1, 0], [1, 0],
+        [0, 1], [1, 1]
+      ] : [
+        [-1, -1], [0, -1],
+        [-1, 0], [1, 0],
+        [-1, 1], [0, 1]
+      ];
+
+      const neighbors = [];
+      for (const [dc, dr] of offsets) {
+        const nc = col + dc;
+        const nr = row + dr;
+        if (nc >= 0 && nc < GRID_COLS && nr >= 0 && nr < GRID_ROWS) {
+          if (gameState.grid[nr] && gameState.grid[nr][nc]) {
+            neighbors.push(gameState.grid[nr][nc]);
+          }
+        }
+      }
+      return neighbors;
+    }
+
+    function getDistance(c1, r1, c2, r2) {
+      const x1 = c1 - (r1 - (r1 & 1)) / 2;
+      const z1 = r1;
+      const y1 = -x1 - z1;
+
+      const x2 = c2 - (r2 - (r2 & 1)) / 2;
+      const z2 = r2;
+      const y2 = -x2 - z2;
+
+      return (Math.abs(x1 - x2) + Math.abs(y1 - y2) + Math.abs(z1 - z2)) / 2;
+    }
+
+    /* ==========================================================================
+       4. PROCEDURAL MAP GENERATION & TEXTURES
+       ========================================================================== */
+
+    function pseudoNoise(x, y, seed = 1234) {
+      const n = Math.sin(x * 12.9898 + y * 78.233 + seed) * 43758.5453;
+      return n - Math.floor(n);
+    }
+
+    function generateMap() {
+      gameState.grid = [];
+      gameState.fogMap = [];
+      const seed = Math.random() * 10000;
+
+      for (let r = 0; r < GRID_ROWS; r++) {
+        gameState.grid[r] = [];
+        gameState.fogMap[r] = [];
+        for (let c = 0; c < GRID_COLS; c++) {
+          gameState.fogMap[r][c] = 0; // Unexplored
+
+          // Border is ocean
+          if (r === 0 || r === GRID_ROWS - 1 || c === 0 || c === GRID_COLS - 1) {
+            gameState.grid[r][c] = createTile(c, r, BIOMES.OCEAN);
+            continue;
+          }
+
+          const elevation = (pseudoNoise(c * 0.35, r * 0.35, seed) + pseudoNoise(c * 0.7, r * 0.7, seed * 2) * 0.5) / 1.5;
+          const moisture = (pseudoNoise(c * 0.45, r * 0.45, seed + 100) + pseudoNoise(c * 0.85, r * 0.85, seed + 200) * 0.5) / 1.5;
+
+          let biome = BIOMES.PLAINS;
+
+          if (elevation < 0.22) {
+            biome = BIOMES.OCEAN;
+          } else if (elevation < 0.32) {
+            biome = BIOMES.COAST;
+          } else if (elevation > 0.82) {
+            biome = BIOMES.MOUNTAIN;
+          } else if (elevation > 0.64) {
+            biome = BIOMES.HILLS;
+          } else {
+            if (moisture > 0.60) {
+              biome = BIOMES.FOREST;
+            } else if (moisture > 0.38) {
+              biome = BIOMES.GRASSLAND;
+            } else if (moisture < 0.20) {
+              biome = BIOMES.DESERT;
+            } else {
+              biome = BIOMES.PLAINS;
+            }
+          }
+
+          // Special resources generation
+          let resource = null;
+          const resRand = pseudoNoise(c * 2.3, r * 2.3, seed + 500);
+          if (biome === BIOMES.PLAINS && resRand > 0.78) {
+            resource = SPECIAL_RESOURCES.WHEAT;
+          } else if (biome === BIOMES.GRASSLAND && resRand > 0.82) {
+            resource = SPECIAL_RESOURCES.BISON;
+          } else if (biome === BIOMES.HILLS && resRand > 0.75) {
+            resource = SPECIAL_RESOURCES.MINE;
+          } else if (biome === BIOMES.COAST && resRand > 0.80) {
+            resource = SPECIAL_RESOURCES.FISH;
+          }
+
+          const tile = createTile(c, r, biome);
+          tile.resource = resource;
+          // Random texture variation offset
+          tile.variation = Math.floor(pseudoNoise(c * 5.1, r * 5.1, seed + 900) * 4);
+
+          gameState.grid[r][c] = tile;
+        }
+      }
+
+      // Procedural Goody Huts / Tribal Villages (Civilization II)
+      for (let r = 2; r < GRID_ROWS - 2; r++) {
+        for (let c = 2; c < GRID_COLS - 2; c++) {
+          const tile = gameState.grid[r][c];
+          if (tile.biome.passable && !tile.resource && Math.random() < 0.08) {
+            tile.hasHut = true;
+          }
+        }
+      }
+    }
+
+    function createTile(col, row, biome) {
+      return {
+        col,
+        row,
+        biome,
+        resource: null,
+        owner: null,
+        cityId: null,
+        hasRoad: false,
+        hasHut: false,
+        variation: 0
+      };
+    }
+
+    /* ==========================================================================
+       5. CLASSES: UNIT & CITY
+       ========================================================================== */
+
+    class Unit {
+      constructor(type, factionId, col, row) {
+        this.id = nextUnitId++;
+        this.type = type;
+        this.factionId = factionId;
+        this.col = col;
+        this.row = row;
+        this.hp = type.maxHp;
+        this.maxHp = type.maxHp;
+        this.moves = type.maxMoves;
+        this.isGuarding = false;
+      }
+
+      resetTurn() {
+        this.moves = this.type.maxMoves;
+        this.isGuarding = false;
+        if (this.hp < this.maxHp) {
+          this.hp = Math.min(this.maxHp, this.hp + 10);
+        }
+      }
+    }
+
+    class City {
+      constructor(name, factionId, col, row) {
+        this.id = nextCityId++;
+        this.name = name;
+        this.factionId = factionId;
+        this.col = col;
+        this.row = row;
+        this.pop = 1;
+        this.food = 0;
+        this.productionStored = 0;
+        this.currentProduction = UNIT_TYPES.WARRIOR;
+        this.isProducingBuilding = false;
+        this.buildings = [];
+        this.specialists = { scientists: 0, taxmen: 0, entertainers: 0 };
+        this.tradeRoutes = [];
+        this.territory = [];
+
+        this.claimTerritory();
+      }
+
+      claimTerritory() {
+        const cityTile = gameState.grid[this.row][this.col];
+        cityTile.owner = this.factionId;
+        cityTile.cityId = this.id;
+        cityTile.hasRoad = true;
+        this.territory.push(cityTile);
+
+        const neighbors = getHexNeighbors(this.col, this.row);
+        for (const n of neighbors) {
+          if (!n.owner) {
+            n.owner = this.factionId;
+            n.cityId = this.id;
+            if (n.biome.passable) {
+              n.hasRoad = true;
+            }
+            this.territory.push(n);
+          }
+        }
+      }
+
+      calculateHappiness() {
+        const pop = this.pop || 1;
+        const spec = this.specialists || { scientists: 0, taxmen: 0, entertainers: 0 };
+        const specCount = (spec.scientists || 0) + (spec.taxmen || 0) + (spec.entertainers || 0);
+
+        let buildingHappy = 0;
+        if (this.buildings.includes('temple')) buildingHappy += 2;
+        if (this.buildings.includes('colosseum')) buildingHappy += 3;
+
+        const entertainerHappy = (spec.entertainers || 0) * 2;
+        const totalHappyBonus = buildingHappy + entertainerHappy;
+
+        let baseUnhappy = Math.max(0, pop - 2);
+        let unhappy = Math.max(0, baseUnhappy - totalHappyBonus);
+        let surplusHappy = Math.max(0, totalHappyBonus - baseUnhappy);
+        let happy = Math.min(pop - specCount, Math.max(0, 1 + Math.floor(surplusHappy / 2)));
+        unhappy = Math.min(pop - specCount - happy, unhappy);
+        let content = Math.max(0, pop - specCount - happy - unhappy);
+
+        const isDisorder = unhappy > happy && unhappy > 0;
+        const isWeLoveKing = happy >= Math.ceil(pop / 2) && unhappy === 0 && pop >= 3;
+
+        return { happy, content, unhappy, isDisorder, isWeLoveKing, specCount };
+      }
+
+      getYields() {
+        const happiness = this.calculateHappiness();
+
+        if (happiness.isDisorder) {
+          return { food: Math.max(0, this.pop * 2), prod: 0, gold: 0, science: 0, happiness };
+        }
+
+        let food = 2; // base palace food
+        let prod = 2; // base palace prod
+        let gold = 1; // base palace gold
+        let science = 1;
+
+        for (const tile of this.territory) {
+          food += tile.biome.food;
+          prod += tile.biome.prod;
+          gold += tile.biome.gold;
+
+          if (tile.resource) {
+            food += tile.resource.bonusFood || 0;
+            prod += tile.resource.bonusProd || 0;
+            gold += tile.resource.bonusGold || 0;
+          }
+        }
+
+        for (const bId of this.buildings) {
+          const b = BUILDINGS[bId.toUpperCase()];
+          if (b) {
+            food += b.food || 0;
+            prod += b.prod || 0;
+            gold += b.gold || 0;
+          }
+        }
+
+        // Specialists bonuses
+        if (this.specialists) {
+          science += (this.specialists.scientists || 0) * 3;
+          gold += (this.specialists.taxmen || 0) * 3;
+        }
+
+        // Trade routes bonus
+        if (this.tradeRoutes) {
+          gold += this.tradeRoutes.length * 3;
+          science += this.tradeRoutes.length * 2;
+        }
+
+        // We Love the King Day bonus
+        if (happiness.isWeLoveKing) {
+          food += 1;
+          gold += 2;
+        }
+
+        return { food, prod, gold, science, happiness };
+      }
+
+      adjustSpecialist(type, delta) {
+        if (!this.specialists) this.specialists = { scientists: 0, taxmen: 0, entertainers: 0 };
+        const currentCount = (this.specialists.scientists || 0) + (this.specialists.taxmen || 0) + (this.specialists.entertainers || 0);
+        const maxSpecs = Math.max(0, this.pop - 1);
+
+        if (delta > 0 && currentCount >= maxSpecs) {
+          showToast(`Impossible : au moins 1 citoyen doit travailler la terre !`, '⚠️');
+          return;
+        }
+
+        const curVal = this.specialists[type] || 0;
+        if (delta < 0 && curVal <= 0) return;
+
+        this.specialists[type] = Math.max(0, curVal + delta);
+        updateInspector();
+        drawGame();
+      }
+
+      getFoodToGrow() {
+        return 15 + this.pop * 10;
+      }
+
+      processTurn() {
+        const yields = this.getYields();
+
+        // Check civil disorder alert
+        if (yields.happiness && yields.happiness.isDisorder) {
+          addLog(`💥 <b>RÉVOLTE À ${this.name} !</b> La population est mécontente, production et commerce interrompus !`, 'combat');
+        }
+
+        // 1. Growth
+        const foodSurplus = yields.food - (this.pop * 2);
+        this.food += foodSurplus;
+        if (this.food >= this.getFoodToGrow()) {
+          this.pop += 1;
+          this.food = 0;
+          addLog(`🎉 <b>${this.name}</b> grandit ! Population : ${this.pop}`, 'city');
+        } else if (this.food < 0) {
+          this.food = 0;
+        }
+
+        // 2. Production
+        if (this.currentProduction && !yields.happiness.isDisorder) {
+          this.productionStored += yields.prod;
+          if (this.productionStored >= this.currentProduction.cost) {
+            this.completeProduction();
+          }
+        }
+
+        return yields.gold;
+      }
+
+      completeProduction() {
+        this.productionStored = 0;
+        if (this.isProducingBuilding) {
+          this.buildings.push(this.currentProduction.id);
+          addLog(`🏛️ <b>${this.name}</b> a bâti : <b>${this.currentProduction.name}</b> !`, 'city');
+          this.currentProduction = UNIT_TYPES.WARRIOR;
+          this.isProducingBuilding = false;
+        } else {
+          const spawnTile = this.findFreeSpawnTile();
+          if (spawnTile) {
+            const newUnit = new Unit(this.currentProduction, this.factionId, spawnTile.col, spawnTile.row);
+            newUnit.moves = 0;
+            gameState.units.push(newUnit);
+            addLog(`⚔️ <b>${this.name}</b> a formé une unité : <b>${this.currentProduction.name}</b> !`, 'city');
+          }
+        }
+      }
+
+      findFreeSpawnTile() {
+        const cityTile = gameState.grid[this.row][this.col];
+        if (!getUnitAt(cityTile.col, cityTile.row)) return cityTile;
+
+        const neighbors = getHexNeighbors(this.col, this.row);
+        for (const n of neighbors) {
+          if (n.biome.passable && !getUnitAt(n.col, n.row)) {
+            return n;
+          }
+        }
+        return cityTile;
+      }
+    }
+
+    /* ==========================================================================
+       6. HELPER FUNCTIONS & LOGGING
+       ========================================================================== */
+
+    function getUnitAt(col, row) {
+      return gameState.units.find(u => u.col === col && u.row === row);
+    }
+
+    function getCityAt(col, row) {
+      return gameState.cities.find(c => c.col === col && c.row === row);
+    }
+
+    function addLog(message, type = 'info') {
+      const logContainer = document.getElementById('log-container');
+      const entry = document.createElement('div');
+      entry.className = `log-entry log-${type}`;
+      entry.innerHTML = `<span class="log-turn">[T${gameState.turn}]</span> ${message}`;
+      logContainer.prepend(entry);
+    }
+
+    function showToast(message, icon = '💾') {
+      const toast = document.getElementById('toast-notification');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-message').innerHTML = message;
+      toast.style.display = 'flex';
+      setTimeout(() => {
+        toast.style.display = 'none';
+      }, 3000);
+    }
+
+    /* ==========================================================================
+       7. FOG OF WAR & VISIBILITY
+       ========================================================================== */
+
+    function updateFogOfWar() {
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          if (gameState.fogMap[r][c] === 2) {
+            gameState.fogMap[r][c] = 1;
+          }
+        }
+      }
+
+      const playerUnits = gameState.units.filter(u => u.factionId === FACTIONS.PLAYER.id);
+      const playerCities = gameState.cities.filter(c => c.factionId === FACTIONS.PLAYER.id);
+
+      function reveal(c, r, radius) {
+        for (let row = 0; row < GRID_ROWS; row++) {
+          for (let col = 0; col < GRID_COLS; col++) {
+            if (getDistance(c, r, col, row) <= radius) {
+              gameState.fogMap[row][col] = 2;
+            }
+          }
+        }
+      }
+
+      for (const unit of playerUnits) {
+        reveal(unit.col, unit.row, 2);
+      }
+      for (const city of playerCities) {
+        reveal(city.col, city.row, 2);
+      }
+    }
+
+    /* ==========================================================================
+       8. INITIALIZATION
+       ========================================================================== */
+
+    let selectedCivKey = 'ROME';
+
+    function initGame(civKey = 'ROME') {
+      const civ = CIVILIZATIONS[civKey] || CIVILIZATIONS.ROME;
+      selectedCivKey = civKey;
+      gameState.playerCiv = civ;
+
+      FACTIONS.PLAYER.name = civ.name;
+      FACTIONS.PLAYER.color = civ.color;
+      FACTIONS.PLAYER.flagBg = civ.color;
+
+      gameState.units = [];
+      gameState.cities = [];
+      gameState.turn = 1;
+      gameState.playerGold = 50 + (civ.bonusGold * 5);
+      nextUnitId = 1;
+      nextCityId = 1;
+
+      generateMap();
+
+      // Spawn Player initial units (Settler + Warrior)
+      const playerSpawn = findSuitableSpawn(3, 4);
+      if (playerSpawn) {
+        const settler = new Unit(UNIT_TYPES.SETTLER, FACTIONS.PLAYER.id, playerSpawn.col, playerSpawn.row);
+        gameState.units.push(settler);
+
+        const warriorTile = getHexNeighbors(playerSpawn.col, playerSpawn.row).find(n => n.biome.passable) || playerSpawn;
+        const warrior = new Unit(UNIT_TYPES.WARRIOR, FACTIONS.PLAYER.id, warriorTile.col, warriorTile.row);
+        gameState.units.push(warrior);
+      }
+
+      // Spawn AI Rival (Settler + Warrior)
+      const otherCivKeys = Object.keys(CIVILIZATIONS).filter(k => k !== civKey);
+      const aiCiv = CIVILIZATIONS[otherCivKeys[0]] || CIVILIZATIONS.EGYPT;
+      FACTIONS.EGYPT.name = aiCiv.name;
+      FACTIONS.EGYPT.color = aiCiv.color;
+
+      const aiSpawn = findSuitableSpawn(GRID_COLS - 4, GRID_ROWS - 4);
+      if (aiSpawn) {
+        const aiSettler = new Unit(UNIT_TYPES.SETTLER, FACTIONS.EGYPT.id, aiSpawn.col, aiSpawn.row);
+        gameState.units.push(aiSettler);
+        const aiWarrior = new Unit(UNIT_TYPES.WARRIOR, FACTIONS.EGYPT.id, aiSpawn.col, aiSpawn.row);
+        gameState.units.push(aiWarrior);
+      }
+
+      // Spawn Barbarian warrior
+      const barbSpawn = findSuitableSpawn(GRID_COLS - 4, 3);
+      if (barbSpawn) {
+        const barbWarrior = new Unit(UNIT_TYPES.WARRIOR, FACTIONS.BARBARIAN.id, barbSpawn.col, barbSpawn.row);
+        gameState.units.push(barbWarrior);
+      }
+
+      // Update HUD Labels
+      const flagEl = document.getElementById('player-flag');
+      if (flagEl) {
+        flagEl.textContent = civ.flag;
+        flagEl.style.background = civ.color;
+      }
+      const nameEl = document.getElementById('player-civ-name');
+      if (nameEl) nameEl.textContent = civ.name;
+      const leaderEl = document.getElementById('player-leader-name');
+      if (leaderEl) leaderEl.textContent = civ.leader;
+
+      updateFogOfWar();
+      centerCameraOn(playerSpawn ? playerSpawn.col : 4, playerSpawn ? playerSpawn.row : 4);
+      updateHUD();
+      addLog(`🌍 <b>${civ.name}</b> (${civ.leader}) prend vie ! Trait : <b>${civ.trait}</b>.`, "info");
+    }
+
+    function findSuitableSpawn(targetCol, targetRow) {
+      let bestTile = null;
+      let minDiff = Infinity;
+      for (let r = 1; r < GRID_ROWS - 1; r++) {
+        for (let c = 1; c < GRID_COLS - 1; c++) {
+          const tile = gameState.grid[r][c];
+          if (tile.biome.passable && tile.biome !== BIOMES.DESERT) {
+            const dist = Math.hypot(c - targetCol, r - targetRow);
+            if (dist < minDiff) {
+              minDiff = dist;
+              bestTile = tile;
+            }
+          }
+        }
+      }
+      return bestTile;
+    }
+
+    /* ==========================================================================
+       9. PATHFINDING & COMBAT
+       ========================================================================== */
+
+    function computeReachableTiles(unit) {
+      const reachable = [];
+      const attackable = [];
+      if (unit.moves <= 0) return { reachable, attackable };
+
+      const isNaval = !!unit.type.isNaval;
+      const queue = [{ col: unit.col, row: unit.row, remainingMoves: unit.moves }];
+      const visited = new Map();
+      visited.set(`${unit.col},${unit.row}`, unit.moves);
+
+      while (queue.length > 0) {
+        const current = queue.shift();
+        const neighbors = getHexNeighbors(current.col, current.row);
+
+        for (const neighbor of neighbors) {
+          if (isNaval) {
+            if (neighbor.biome !== BIOMES.COAST && neighbor.biome !== BIOMES.OCEAN) continue;
+          } else {
+            if (!neighbor.biome.passable) continue;
+          }
+
+          const unitOnTile = getUnitAt(neighbor.col, neighbor.row);
+          if (unitOnTile) {
+            if (unitOnTile.factionId !== unit.factionId) {
+              attackable.push(neighbor);
+            }
+            continue;
+          }
+
+          const moveCost = neighbor.hasRoad ? 1 : (isNaval ? 1 : neighbor.biome.moveCost);
+          const newRemaining = current.remainingMoves - moveCost;
+
+          if (newRemaining >= 0) {
+            const key = `${neighbor.col},${neighbor.row}`;
+            if (!visited.has(key) || visited.get(key) < newRemaining) {
+              visited.set(key, newRemaining);
+              queue.push({ col: neighbor.col, row: neighbor.row, remainingMoves: newRemaining });
+              if (!reachable.includes(neighbor)) {
+                reachable.push(neighbor);
+              }
+            }
+          }
+        }
+      }
+
+      // Archer range check
+      if (unit.type.range && unit.moves > 0) {
+        for (let r = 0; r < GRID_ROWS; r++) {
+          for (let c = 0; c < GRID_COLS; c++) {
+            const dist = getDistance(unit.col, unit.row, c, r);
+            if (dist <= unit.type.range && dist > 0) {
+              const u = getUnitAt(c, r);
+              if (u && u.factionId !== unit.factionId && !attackable.includes(gameState.grid[r][c])) {
+                attackable.push(gameState.grid[r][c]);
+              }
+            }
+          }
+        }
+      }
+
+      return { reachable, attackable };
+    }
+
+    function executeCombat(attacker, defender) {
+      const attackerFaction = Object.values(FACTIONS).find(f => f.id === attacker.factionId);
+      const defenderFaction = Object.values(FACTIONS).find(f => f.id === defender.factionId);
+
+      const isRanged = attacker.type.range && getDistance(attacker.col, attacker.row, defender.col, defender.row) > 1;
+
+      let attackPower = isRanged ? attacker.type.rangeStrength : attacker.type.strength;
+      let defensePower = defender.type.strength;
+
+      const damageToDefender = Math.round((attackPower / defensePower) * 32 * (0.85 + Math.random() * 0.3));
+      defender.hp -= damageToDefender;
+
+      let damageToAttacker = 0;
+      if (!isRanged) {
+        damageToAttacker = Math.round((defensePower / attackPower) * 20 * (0.85 + Math.random() * 0.3));
+        attacker.hp -= damageToAttacker;
+      }
+
+      attacker.moves = 0;
+
+      addLog(`⚔️ <b>${attackerFaction.name}</b> (${attacker.type.name}) attaque <b>${defenderFaction.name}</b> (${defender.type.name}) ! Dégâts: ${damageToDefender}${!isRanged ? `, riposte: ${damageToAttacker}` : ''}`, 'combat');
+
+      if (defender.hp <= 0) {
+        addLog(`💀 L'unité ennemie (${defender.type.name}) est détruite !`, 'combat');
+        gameState.units = gameState.units.filter(u => u !== defender);
+        if (!isRanged) {
+          attacker.col = defender.col;
+          attacker.row = defender.row;
+        }
+      }
+
+      if (attacker.hp <= 0) {
+        addLog(`💀 Votre unité (${attacker.type.name}) a succombé...`, 'combat');
+        gameState.units = gameState.units.filter(u => u !== attacker);
+        deselectUnit();
+      }
+
+      updateFogOfWar();
+    }
+
+    /* ==========================================================================
+       10. TURN RESOLUTION & AI LOGIC
+       ========================================================================== */
+
+    function nextTurn() {
+      // 1. Process Player Cities
+      let playerIncome = 0;
+      for (const city of gameState.cities) {
+        const gold = city.processTurn();
+        if (city.factionId === FACTIONS.PLAYER.id) {
+          playerIncome += gold;
+        }
+      }
+      gameState.playerGold += playerIncome;
+
+      // 2. Reset Player Units
+      for (const unit of gameState.units) {
+        unit.resetTurn();
+      }
+
+      // 3. Run AI Turns
+      runAITurn(FACTIONS.EGYPT.id);
+      runAITurn(FACTIONS.BARBARIAN.id);
+
+      // 4. Update Game Turn Count & Visibility
+      gameState.turn += 1;
+      updateFogOfWar();
+      updateHUD();
+      updateInspector();
+      drawGame();
+
+      // Auto-save on turn end
+      saveGameToStorage('civ_autosave', false);
+      addLog(`⏳ Début du <b>Tour ${gameState.turn}</b>.`, 'info');
+    }
+
+    function runAITurn(factionId) {
+      const aiUnits = gameState.units.filter(u => u.factionId === factionId);
+
+      for (const unit of aiUnits) {
+        if (unit.type.canFound) {
+          const tile = gameState.grid[unit.row][unit.col];
+          if (tile.biome.passable && !tile.owner && Math.random() > 0.3) {
+            const cityName = factionId === FACTIONS.EGYPT.id ? 'Thèbes' : 'Camp Barbare';
+            const newCity = new City(cityName, factionId, unit.col, unit.row);
+            gameState.cities.push(newCity);
+            gameState.units = gameState.units.filter(u => u !== unit);
+            addLog(`🏛️ <b>${FACTIONS[factionId.toUpperCase()].name}</b> fonde la cité de <b>${cityName}</b> !`, 'city');
+            continue;
+          }
+        }
+
+        const neighbors = getHexNeighbors(unit.col, unit.row);
+        let attacked = false;
+        for (const n of neighbors) {
+          const enemyUnit = getUnitAt(n.col, n.row);
+          if (enemyUnit && enemyUnit.factionId !== factionId) {
+            executeCombat(unit, enemyUnit);
+            attacked = true;
+            break;
+          }
+        }
+
+        if (!attacked && unit.moves > 0) {
+          const validMoves = neighbors.filter(n => n.biome.passable && !getUnitAt(n.col, n.row));
+          if (validMoves.length > 0) {
+            const dest = validMoves[Math.floor(Math.random() * validMoves.length)];
+            unit.col = dest.col;
+            unit.row = dest.row;
+            unit.moves -= dest.biome.moveCost;
+          }
+        }
+      }
+    }
+
+    /* ==========================================================================
+       11. INTERACTION & INPUT HANDLING
+       ========================================================================== */
+
+    function selectTile(col, row) {
+      if (col < 0 || col >= GRID_COLS || row < 0 || row >= GRID_ROWS) return;
+      const tile = gameState.grid[row][col];
+      gameState.selectedTile = tile;
+
+      const unit = getUnitAt(col, row);
+      const city = getCityAt(col, row);
+
+      if (gameState.selectedUnit && gameState.selectedUnit.factionId === FACTIONS.PLAYER.id) {
+        const isMove = gameState.reachableTiles.includes(tile);
+        const isAttack = gameState.attackableTargets.includes(tile);
+
+        if (isMove) {
+          gameState.selectedUnit.col = col;
+          gameState.selectedUnit.row = row;
+          const cost = tile.hasRoad ? 1 : (gameState.selectedUnit.type.isNaval ? 1 : tile.biome.moveCost);
+          gameState.selectedUnit.moves = Math.max(0, gameState.selectedUnit.moves - cost);
+
+          // Goody Hut Exploration Event (Civilization II)
+          if (tile.hasHut && gameState.selectedUnit.factionId === FACTIONS.PLAYER.id) {
+            tile.hasHut = false;
+            const rewards = ['GOLD', 'TECH', 'SETTLER', 'BARBARIANS'];
+            const pick = rewards[Math.floor(Math.random() * rewards.length)];
+
+            if (pick === 'GOLD') {
+              const goldAmt = 50 + Math.floor(Math.random() * 50);
+              gameState.playerGold += goldAmt;
+              addLog(`🛖 <b>Hutte Tribale Découverte !</b> Les anciens vous offrent un trésor de <b>${goldAmt} 🪙 Or</b> !`, 'city');
+              showToast(`Hutte Découverte : +${goldAmt} 🪙 Or !`, '🛖');
+            } else if (pick === 'TECH') {
+              gameState.playerGold += 75;
+              addLog(`🛖 <b>Hutte Tribale Découverte !</b> Les sages partagent de saintes reliques valant <b>75 🪙 Or</b> !`, 'info');
+              showToast(`Hutte Découverte : Savoir Ancien (+75 🪙) !`, '📜');
+            } else if (pick === 'SETTLER') {
+              const newSettler = new Unit(UNIT_TYPES.SETTLER, FACTIONS.PLAYER.id, col, row);
+              newSettler.moves = 0;
+              gameState.units.push(newSettler);
+              addLog(`🛖 <b>Hutte Tribale Découverte !</b> Une tribu nomade enthousiaste vous rejoint en tant que <b>Colon 🏕️</b> !`, 'city');
+              showToast(`Hutte Découverte : Nouveau Colon rallié !`, '🏕️');
+            } else if (pick === 'BARBARIANS') {
+              const neighbors = getHexNeighbors(col, row);
+              const freeN = neighbors.filter(n => n.biome.passable && !getUnitAt(n.col, n.row));
+              if (freeN.length > 0) {
+                const spawnN = freeN[0];
+                const barb = new Unit(UNIT_TYPES.WARRIOR, FACTIONS.BARBARIAN.id, spawnN.col, spawnN.row);
+                gameState.units.push(barb);
+              }
+              addLog(`🛖 <b>Embuscade Barbare !</b> Des guerriers hostiles surgissent de la hutte abandonnée ⚔️ !`, 'combat');
+              showToast(`Attention : Embuscade barbare !`, '⚔️');
+            }
+          }
+
+          updateFogOfWar();
+          refreshSelection();
+          drawGame();
+          return;
+        } else if (isAttack) {
+          const targetUnit = getUnitAt(col, row);
+          if (targetUnit) {
+            executeCombat(gameState.selectedUnit, targetUnit);
+            refreshSelection();
+            drawGame();
+            return;
+          }
+        }
+      }
+
+      if (unit) {
+        gameState.selectedUnit = unit;
+        gameState.selectedCity = null;
+      } else if (city) {
+        gameState.selectedCity = city;
+        gameState.selectedUnit = null;
+      } else {
+        gameState.selectedUnit = null;
+        gameState.selectedCity = null;
+      }
+
+      refreshSelection();
+      drawGame();
+    }
+
+    function refreshSelection() {
+      if (gameState.selectedUnit) {
+        const { reachable, attackable } = computeReachableTiles(gameState.selectedUnit);
+        gameState.reachableTiles = reachable;
+        gameState.attackableTargets = attackable;
+      } else {
+        gameState.reachableTiles = [];
+        gameState.attackableTargets = [];
+      }
+      updateInspector();
+    }
+
+    function deselectUnit() {
+      gameState.selectedUnit = null;
+      gameState.reachableTiles = [];
+      gameState.attackableTargets = [];
+      updateInspector();
+      drawGame();
+    }
+
+    function foundCityWithSelectedUnit() {
+      const unit = gameState.selectedUnit;
+      if (!unit || !unit.type.canFound) return;
+
+      const tile = gameState.grid[unit.row][unit.col];
+      if (!tile.biome.passable || tile.cityId) {
+        alert("Impossible de fonder une ville sur cette case !");
+        return;
+      }
+
+      const cityName = gameState.cities.length === 0 ? 'Rome' : `Cité Romaine ${gameState.cities.length + 1}`;
+      const newCity = new City(cityName, unit.factionId, unit.col, unit.row);
+      gameState.cities.push(newCity);
+
+      gameState.units = gameState.units.filter(u => u !== unit);
+      deselectUnit();
+      updateFogOfWar();
+      updateHUD();
+      addLog(`🏛️ Vous avez fondé la magnifique cité de <b>${cityName}</b> !`, 'city');
+      drawGame();
+    }
+
+    /* ==========================================================================
+       12. UI RENDERING & INSPECTOR
+       ========================================================================== */
+
+    function updateHUD() {
+      const playerCities = gameState.cities.filter(c => c.factionId === FACTIONS.PLAYER.id);
+      const playerUnits = gameState.units.filter(u => u.factionId === FACTIONS.PLAYER.id);
+
+      let income = 0;
+      for (const city of playerCities) {
+        income += city.getYields().gold;
+      }
+
+      document.getElementById('res-gold').textContent = `${gameState.playerGold} (+${income})`;
+      document.getElementById('res-cities').textContent = playerCities.length;
+      document.getElementById('res-units').textContent = playerUnits.length;
+      document.getElementById('res-turn').textContent = gameState.turn;
+    }
+
+    function updateInspector() {
+      const tilePanel = document.getElementById('panel-tile');
+      const unitPanel = document.getElementById('panel-unit');
+      const cityPanel = document.getElementById('panel-city');
+
+      // Tile Info
+      if (gameState.selectedTile) {
+        tilePanel.style.display = 'block';
+        const t = gameState.selectedTile;
+        document.getElementById('tile-coord').textContent = `${t.col}, ${t.row}`;
+
+        const biomeBadge = document.getElementById('tile-biome-badge');
+        biomeBadge.textContent = t.biome.name;
+        biomeBadge.style.background = t.biome.baseColor || '#444';
+        biomeBadge.style.color = '#fff';
+
+        const moveCostText = t.biome.passable ? (t.hasRoad ? '1/3 PM (Route)' : `${t.biome.moveCost} PM`) : 'Infranchissable ⛔';
+        document.getElementById('tile-move-cost').textContent = moveCostText;
+
+        const descMap = {
+          'PLAINS': 'Plaines tempérées idéales pour l\'agriculture et la production',
+          'GRASSLAND': 'Prairies fertiles favorisant une expansion démographique rapide',
+          'FOREST': 'Forêt dense fournissant du bois d\'œuvre pour vos chantiers',
+          'HILLS': 'Collines rocheuses riches en carrières et gisements de minerai',
+          'DESERT': 'Étendues arides avec peu de ressources naturelles',
+          'MOUNTAIN': 'Chaîne montagneuse escarpée bloquant les mouvements terrestres',
+          'COAST': 'Eaux côtières poissonneuses facilitant le commerce maritime',
+          'OCEAN': 'Haute mer profonde et poissonneuse'
+        };
+        document.getElementById('tile-biome-desc').textContent = descMap[t.biome.id] || t.biome.name;
+
+        let baseF = t.biome.food || 0;
+        let baseP = t.biome.prod || 0;
+        let baseG = t.biome.gold || 0;
+
+        let resBonusF = t.resource ? (t.resource.bonusFood || 0) : 0;
+        let resBonusP = t.resource ? (t.resource.bonusProd || 0) : 0;
+        let resBonusG = t.resource ? (t.resource.bonusGold || 0) : 0;
+
+        let totalF = baseF + resBonusF;
+        let totalP = baseP + resBonusP;
+        let totalG = baseG + resBonusG;
+
+        document.getElementById('yield-f').textContent = totalF;
+        document.getElementById('yield-p').textContent = totalP;
+        document.getElementById('yield-g').textContent = totalG;
+
+        let breakdownParts = [`Base : ${baseF}🌾 / ${baseP}🔨 / ${baseG}🪙`];
+        if (t.resource) {
+          breakdownParts.push(`Bonus ${t.resource.name} : +${resBonusF}🌾 / +${resBonusP}🔨 / +${resBonusG}🪙`);
+        }
+        document.getElementById('yield-breakdown').innerHTML = breakdownParts.join('<br>');
+
+        const resCard = document.getElementById('tile-resource-card');
+        if (t.resource) {
+          resCard.style.display = 'block';
+          document.getElementById('tile-res-icon').textContent = t.resource.icon;
+          document.getElementById('tile-res-name').textContent = t.resource.name;
+          
+          let bonusDesc = [];
+          if (resBonusF > 0) bonusDesc.push(`+${resBonusF} Nourriture`);
+          if (resBonusP > 0) bonusDesc.push(`+${resBonusP} Production`);
+          if (resBonusG > 0) bonusDesc.push(`+${resBonusG} Or / Commerce`);
+          document.getElementById('tile-res-bonus').textContent = `Apporte : ${bonusDesc.join(', ')} par tour`;
+        } else {
+          resCard.style.display = 'none';
+        }
+
+        let ownerText = 'Terres sauvages (Neutre)';
+        if (t.owner) {
+          const faction = Object.values(FACTIONS).find(f => f.id === t.owner);
+          ownerText = faction ? `${faction.name}` : t.owner;
+        }
+        document.getElementById('tile-owner').textContent = ownerText;
+
+        const cityLinkEl = document.getElementById('tile-city-link');
+        if (t.cityId) {
+          const linkedCity = gameState.cities.find(c => c.id === t.cityId);
+          if (linkedCity) {
+            cityLinkEl.style.display = 'block';
+            document.getElementById('tile-city-name').textContent = linkedCity.name;
+          } else {
+            cityLinkEl.style.display = 'none';
+          }
+        } else {
+          cityLinkEl.style.display = 'none';
+        }
+
+        document.getElementById('tile-road-status').textContent = t.hasRoad ? 'Pavée / Commerciale (Déplacement accéléré)' : 'Aucune route';
+      }
+
+      // Unit Info
+      const unit = gameState.selectedUnit;
+      if (unit) {
+        unitPanel.style.display = 'block';
+        const faction = Object.values(FACTIONS).find(f => f.id === unit.factionId);
+        document.getElementById('unit-name').textContent = `${unit.type.symbol} ${unit.type.name}`;
+        
+        const badge = document.getElementById('unit-owner-badge');
+        badge.textContent = faction.name;
+        badge.style.background = faction.color;
+        badge.style.color = faction.textColor;
+
+        document.getElementById('unit-pm').textContent = `${unit.moves} / ${unit.type.maxMoves}`;
+        document.getElementById('unit-str').textContent = unit.type.strength;
+        document.getElementById('unit-hp').textContent = `${unit.hp} / ${unit.maxHp}`;
+        document.getElementById('unit-hp-bar').style.width = `${(unit.hp / unit.maxHp) * 100}%`;
+
+        const btnFound = document.getElementById('btn-found-city');
+        btnFound.style.display = (unit.type.canFound && unit.factionId === FACTIONS.PLAYER.id) ? 'block' : 'none';
+
+        const btnTrade = document.getElementById('btn-trade-route');
+        const btnWonder = document.getElementById('btn-help-wonder');
+        if (unit.type.canTrade && unit.factionId === FACTIONS.PLAYER.id) {
+          const nearCity = gameState.cities.some(c => getDistance(unit.col, unit.row, c.col, c.row) <= 1);
+          btnTrade.style.display = nearCity ? 'block' : 'none';
+          btnWonder.style.display = nearCity ? 'block' : 'none';
+        } else {
+          if (btnTrade) btnTrade.style.display = 'none';
+          if (btnWonder) btnWonder.style.display = 'none';
+        }
+      } else {
+        unitPanel.style.display = 'none';
+      }
+
+      // City Info
+      const city = gameState.selectedCity;
+      if (city && city.factionId === FACTIONS.PLAYER.id) {
+        cityPanel.style.display = 'block';
+        document.getElementById('city-name').textContent = city.name;
+        document.getElementById('city-pop').textContent = `Pop: ${city.pop}`;
+
+        const yields = city.getYields();
+        const happiness = yields.happiness || city.calculateHappiness();
+
+        // City Mood Badge
+        const moodBadge = document.getElementById('city-status-badge');
+        if (happiness.isDisorder) {
+          moodBadge.style.display = 'block';
+          moodBadge.style.background = 'rgba(231, 76, 60, 0.25)';
+          moodBadge.style.color = '#e74c3c';
+          moodBadge.style.border = '1px solid #e74c3c';
+          moodBadge.textContent = '💥 EN RÉVOLTE (Production & Or bloqués)';
+        } else if (happiness.isWeLoveKing) {
+          moodBadge.style.display = 'block';
+          moodBadge.style.background = 'rgba(46, 204, 113, 0.25)';
+          moodBadge.style.color = '#2ecc71';
+          moodBadge.style.border = '1px solid #2ecc71';
+          moodBadge.textContent = '🎉 JOUR DU ROI (+1 🌾 / +2 🪙)';
+        } else {
+          moodBadge.style.display = 'block';
+          moodBadge.style.background = 'rgba(52, 152, 219, 0.2)';
+          moodBadge.style.color = '#3498db';
+          moodBadge.style.border = '1px solid #3498db';
+          moodBadge.textContent = '🕊️ CITÉ APAISÉE & PROSPÈRE';
+        }
+
+        // Citizens Icon Row
+        const citizensRow = document.getElementById('city-citizens-row');
+        citizensRow.innerHTML = '';
+        const citizenIcons = [
+          ...Array(happiness.happy).fill('😄'),
+          ...Array(happiness.content).fill('😐'),
+          ...Array(happiness.unhappy).fill('😡'),
+          ...Array(city.specialists ? city.specialists.scientists || 0 : 0).fill('🔬'),
+          ...Array(city.specialists ? city.specialists.taxmen || 0 : 0).fill('🪙'),
+          ...Array(city.specialists ? city.specialists.entertainers || 0 : 0).fill('🎭')
+        ];
+        citizenIcons.forEach(icon => {
+          const span = document.createElement('span');
+          span.textContent = icon;
+          span.title = icon === '😄' ? 'Citoyen Heureux' : (icon === '😐' ? 'Citoyen Calme' : (icon === '😡' ? 'Citoyen Mécontent' : 'Spécialiste'));
+          citizensRow.appendChild(span);
+        });
+
+        // Specialists Count
+        document.getElementById('spec-sci-count').textContent = city.specialists ? (city.specialists.scientists || 0) : 0;
+        document.getElementById('spec-tax-count').textContent = city.specialists ? (city.specialists.taxmen || 0) : 0;
+        document.getElementById('spec-ent-count').textContent = city.specialists ? (city.specialists.entertainers || 0) : 0;
+
+        // Trade Routes box
+        const routesBox = document.getElementById('city-routes-box');
+        if (city.tradeRoutes && city.tradeRoutes.length > 0) {
+          routesBox.style.display = 'block';
+          routesBox.innerHTML = `🐪 <b>Routes Commerciales (${city.tradeRoutes.length}/3) :</b> ` + city.tradeRoutes.map(r => r.destCityName).join(', ');
+        } else {
+          routesBox.style.display = 'none';
+        }
+
+        const foodSurplus = yields.food - (city.pop * 2);
+        document.getElementById('city-food-growth').textContent = `${foodSurplus >= 0 ? '+' : ''}${foodSurplus} / tour`;
+        document.getElementById('city-food-stock').textContent = `${city.food}/${city.getFoodToGrow()}`;
+        document.getElementById('city-food-bar').style.width = `${Math.min(100, (city.food / city.getFoodToGrow()) * 100)}%`;
+
+        document.getElementById('city-prod-stat').textContent = `+${yields.prod} / tour`;
+        document.getElementById('city-gold-stat').textContent = `+${yields.gold} / tour`;
+
+        if (city.currentProduction) {
+          document.getElementById('city-cur-prod-name').textContent = city.currentProduction.name;
+          const remainingProd = Math.max(0, city.currentProduction.cost - city.productionStored);
+          const turnsLeft = yields.prod > 0 ? Math.ceil(remainingProd / yields.prod) : '∞';
+          document.getElementById('city-cur-prod-turns').textContent = `${turnsLeft} tour${turnsLeft > 1 ? 's' : ''}`;
+          document.getElementById('city-prod-bar').style.width = `${Math.min(100, (city.productionStored / city.currentProduction.cost) * 100)}%`;
+        }
+
+        const prodListEl = document.getElementById('city-prod-list');
+        prodListEl.innerHTML = '';
+
+        for (const [key, u] of Object.entries(UNIT_TYPES)) {
+          const item = document.createElement('div');
+          const isActive = city.currentProduction && (city.currentProduction.id === u.id || city.currentProduction.key === key);
+          item.className = `prod-item ${isActive ? 'active' : ''}`;
+          item.innerHTML = `<span>${u.symbol || '⚔️'} ${u.name}</span> <span style="color:#e67e22;">🔨 ${u.cost}</span>`;
+          item.onclick = () => {
+            city.currentProduction = u;
+            city.isProducingBuilding = false;
+            showToast(`Production lancée à ${city.name} : ${u.name}`, u.symbol || '⚔️');
+            updateInspector();
+          };
+          prodListEl.appendChild(item);
+        }
+
+        for (const [key, b] of Object.entries(BUILDINGS)) {
+          if (!city.buildings.includes(b.id)) {
+            const item = document.createElement('div');
+            const isActive = city.currentProduction && (city.currentProduction.id === b.id || city.currentProduction.key === key);
+            item.className = `prod-item ${isActive ? 'active' : ''}`;
+            item.innerHTML = `<span>🏛️ ${b.name}</span> <span style="color:#e67e22;">🔨 ${b.cost}</span>`;
+            item.onclick = () => {
+              city.currentProduction = b;
+              city.isProducingBuilding = true;
+              showToast(`Chantier lancé à ${city.name} : ${b.name}`, '🏛️');
+              updateInspector();
+            };
+            prodListEl.appendChild(item);
+          }
+        }
+      } else {
+        cityPanel.style.display = 'none';
+      }
+    }
+
+    /* ==========================================================================
+       13. CANVAS RENDERING (CIVILIZATION II / RETRO TERRAIN STYLE)
+       ========================================================================== */
+
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const wrapper = document.getElementById('game-canvas-wrapper');
+      canvas.width = wrapper.clientWidth * window.devicePixelRatio;
+      canvas.height = wrapper.clientHeight * window.devicePixelRatio;
+      ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+      drawGame();
+    }
+
+    function centerCameraOn(col, row) {
+      const { x, y } = hexToPixel(col, row);
+      const wrapper = document.getElementById('game-canvas-wrapper');
+      gameState.camera.x = wrapper.clientWidth / 2 - x;
+      gameState.camera.y = wrapper.clientHeight / 2 - y;
+    }
+
+    function drawHexagon(ctx, x, y, radius, fillColor, strokeColor, strokeWidth = 1) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const angle = (Math.PI / 3) * i + (Math.PI / 6);
+        const hx = x + radius * Math.cos(angle);
+        const hy = y + radius * Math.sin(angle);
+        if (i === 0) ctx.moveTo(hx, hy);
+        else ctx.lineTo(hx, hy);
+      }
+      ctx.closePath();
+
+      if (fillColor) {
+        ctx.fillStyle = fillColor;
+        ctx.fill();
+      }
+      if (strokeColor) {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = strokeWidth;
+        ctx.stroke();
+      }
+    }
+
+    function drawGame() {
+      const wrapper = document.getElementById('game-canvas-wrapper');
+      const width = wrapper.clientWidth;
+      const height = wrapper.clientHeight;
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+      ctx.translate(gameState.camera.x, gameState.camera.y);
+
+      // 1. Draw Hexagonal Grid with Civ II Organic Textures
+      for (let r = 0; r < GRID_ROWS; r++) {
+        for (let c = 0; c < GRID_COLS; c++) {
+          const tile = gameState.grid[r][c];
+          const fog = gameState.fogMap[r][c];
+          const { x, y } = hexToPixel(c, r);
+
+          if (fog === 0) {
+            drawHexagon(ctx, x, y, HEX_RADIUS, '#000000', '#000000', 1);
+            continue;
+          }
+
+          // Base terrain painterly fill
+          drawCiv2TileBase(ctx, x, y, tile, c, r, fog, gameState.grid, GRID_COLS, GRID_ROWS);
+
+          // Connected Roads (Winding dirt tracks - reddish-brown with organic junctions)
+          if (tile.hasRoad && fog > 0) {
+            ctx.save();
+            ctx.strokeStyle = '#8a4c28';
+            ctx.lineWidth = 3.5;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+
+            const neighbors = getHexNeighbors(c, r);
+            for (const n of neighbors) {
+              const nFog = gameState.fogMap[n.row][n.col];
+              if ((n.hasRoad || n.cityId) && nFog > 0) {
+                const nPos = hexToPixel(n.col, n.row);
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo((x + nPos.x) / 2, (y + nPos.y) / 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#b06a3e';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(x, y);
+                ctx.lineTo((x + nPos.x) / 2, (y + nPos.y) / 2);
+                ctx.stroke();
+                ctx.strokeStyle = '#8a4c28';
+                ctx.lineWidth = 3.5;
+              }
+            }
+
+            ctx.fillStyle = '#8a4c28';
+            ctx.beginPath();
+            ctx.arc(x, y, 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Territory borders (Dotted heraldic boundary)
+          if (tile.owner && fog > 0) {
+            const faction = Object.values(FACTIONS).find(f => f.id === tile.owner);
+            if (faction) {
+              ctx.save();
+              ctx.setLineDash([4, 3]);
+              drawHexagon(ctx, x, y, HEX_RADIUS - 3, null, faction.color, 2);
+              ctx.restore();
+            }
+          }
+
+          // Goody Huts / Tribal Villages (Civ II ancient ruins & huts)
+          if (tile.hasHut && fog > 0) {
+            drawCiv2GoodyHut(ctx, x, y, fog === 1);
+          }
+
+          // Special Resources Icon
+          if (tile.resource && fog > 0) {
+            drawCiv2Resource(ctx, x, y, tile.resource, fog === 1);
+          }
+
+          // Movement highlights
+          if (gameState.reachableTiles.includes(tile)) {
+            drawHexagon(ctx, x, y, HEX_RADIUS - 2, 'rgba(46, 204, 113, 0.35)', '#2ecc71', 2.5);
+          }
+          if (gameState.attackableTargets.includes(tile)) {
+            drawHexagon(ctx, x, y, HEX_RADIUS - 2, 'rgba(231, 76, 60, 0.45)', '#e74c3c', 2.5);
+          }
+
+          // Tile selection ring
+          if (gameState.selectedTile === tile) {
+            drawHexagon(ctx, x, y, HEX_RADIUS - 2, null, '#f1c40f', 3);
+          }
+        }
+      }
+
+      // 2. Draw Cities (Historical Civilization II illustration style)
+      for (const city of gameState.cities) {
+        const fog = gameState.fogMap[city.row][city.col];
+        if (fog === 0) continue;
+
+        const { x, y } = hexToPixel(city.col, city.row);
+        const faction = Object.values(FACTIONS).find(f => f.id === city.factionId);
+        const factionColor = faction ? faction.color : '#2980b9';
+
+        // City Castle / Ziggurat Graphic
+        drawCiv2CityBuilding(ctx, x, y, city, factionColor);
+
+        // City Name & Pop Label (Authentic Civ II style)
+        drawCiv2CityLabel(ctx, x, y, city, factionColor);
+      }
+
+      // 3. Draw Units with Faction Heraldic Shields
+      for (const unit of gameState.units) {
+        const fog = gameState.fogMap[unit.row][unit.col];
+        if (fog !== 2 && unit.factionId !== FACTIONS.PLAYER.id) continue;
+
+        const { x, y } = hexToPixel(unit.col, unit.row);
+        const faction = Object.values(FACTIONS).find(f => f.id === unit.factionId);
+        const factionColor = faction ? faction.color : '#555';
+
+        // Selection glow
+        if (gameState.selectedUnit === unit) {
+          ctx.beginPath();
+          ctx.arc(x, y + 6, 22, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(243, 156, 18, 0.45)';
+          ctx.fill();
+          ctx.strokeStyle = '#f1c40f';
+          ctx.lineWidth = 2.5;
+          ctx.stroke();
+        }
+
+        // Faction Heraldic Shield Shape
+        drawHeraldicShield(ctx, x, y + 4, factionColor);
+
+        // Unit Symbol
+        ctx.font = '15px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(unit.type.symbol, x, y + 5);
+
+        // Movement indicator pip
+        if (unit.factionId === FACTIONS.PLAYER.id) {
+          ctx.beginPath();
+          ctx.arc(x + 11, y - 6, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = unit.moves > 0 ? '#2ecc71' : '#7f8c8d';
+          ctx.fill();
+          ctx.strokeStyle = '#fff';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Health bar
+        if (unit.hp < unit.maxHp) {
+          ctx.fillStyle = '#7f1d1d';
+          ctx.fillRect(x - 14, y + 21, 28, 4);
+          ctx.fillStyle = '#22c55e';
+          ctx.fillRect(x - 14, y + 21, (unit.hp / unit.maxHp) * 28, 4);
+          ctx.strokeStyle = '#000';
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(x - 14, y + 21, 28, 4);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawCiv2TileBase(ctx, x, y, tile, c, r, fog, grid, cols, rows) {
+      const isDimmed = fog === 1;
+
+      let baseColor = '#3a8826';
+      if (tile.biome === BIOMES.OCEAN) baseColor = '#162e78';
+      else if (tile.biome === BIOMES.COAST) baseColor = '#2562b8';
+      else if (tile.biome === BIOMES.PLAINS) baseColor = '#b38d38';
+      else if (tile.biome === BIOMES.GRASSLAND) baseColor = '#3a8826';
+      else if (tile.biome === BIOMES.FOREST) baseColor = '#24521c';
+      else if (tile.biome === BIOMES.HILLS) baseColor = '#8e7039';
+      else if (tile.biome === BIOMES.MOUNTAIN) baseColor = '#525d6b';
+      else if (tile.biome === BIOMES.DESERT) baseColor = '#d9b25a';
+
+      if (isDimmed) baseColor = shadeColor(baseColor, -45);
+
+      drawHexagon(ctx, x, y, HEX_RADIUS, baseColor, isDimmed ? '#0c1218' : '#1a2a1c', 1);
+
+      // 1. DÉGRADÉS DE CÔTES MARITIMES & VAGUES (OCEAN & COAST)
+      if (tile.biome === BIOMES.OCEAN || tile.biome === BIOMES.COAST) {
+        ctx.save();
+        const seaGrad = ctx.createRadialGradient(x, y, 4, x, y, HEX_RADIUS);
+        if (tile.biome === BIOMES.COAST) {
+          seaGrad.addColorStop(0, isDimmed ? '#1a3d6e' : '#327ac9');
+          seaGrad.addColorStop(1, isDimmed ? '#122c54' : '#1e549e');
+        } else {
+          seaGrad.addColorStop(0, isDimmed ? '#0e1f4d' : '#1a3688');
+          seaGrad.addColorStop(1, isDimmed ? '#081333' : '#10225e');
+        }
+        drawHexagon(ctx, x, y, HEX_RADIUS - 1, seaGrad, null);
+
+        const waveOff = pseudoNoise(c, r);
+        ctx.strokeStyle = isDimmed ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.32)';
+        ctx.lineWidth = 1.4;
+
+        ctx.beginPath();
+        ctx.arc(x - 12 + waveOff * 8, y - 8, 8, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(x + 4 - waveOff * 6, y + 6, 9, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+
+        ctx.strokeStyle = isDimmed ? 'rgba(0,0,0,0.2)' : 'rgba(10, 20, 60, 0.38)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.arc(x - 12 + waveOff * 8, y - 6, 8, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(x + 4 - waveOff * 6, y + 8, 9, 0.15, Math.PI - 0.15);
+        ctx.stroke();
+
+        ctx.restore();
+        return;
+      }
+
+      // 2. FRANGES CÔTIÈRES & PLAGES DORÉES
+      const neighbors = getHexNeighbors(c, r);
+      const touchesWater = neighbors.some(nt => nt && (nt.biome === BIOMES.OCEAN || nt.biome === BIOMES.COAST));
+      if (touchesWater) {
+        ctx.save();
+        const beachColor = isDimmed ? '#624f2a' : '#d8bf74';
+        ctx.strokeStyle = beachColor;
+        ctx.lineWidth = 3.5;
+        drawHexagon(ctx, x, y, HEX_RADIUS - 1.5, null, beachColor, 3.5);
+
+        ctx.strokeStyle = isDimmed ? '#4c3d1f' : '#edd893';
+        ctx.lineWidth = 1.2;
+        drawHexagon(ctx, x, y, HEX_RADIUS - 3.5, null, isDimmed ? '#4c3d1f' : '#edd893', 1.2);
+        ctx.restore();
+      }
+
+      // 3. TEXTURES NATURELLES DE TERRAIN
+      if (tile.biome === BIOMES.GRASSLAND || tile.biome === BIOMES.PLAINS) {
+        ctx.save();
+        const stippleColor = tile.biome === BIOMES.GRASSLAND
+          ? (isDimmed ? 'rgba(25, 55, 18, 0.5)' : 'rgba(85, 195, 50, 0.4)')
+          : (isDimmed ? 'rgba(65, 48, 18, 0.5)' : 'rgba(235, 195, 85, 0.4)');
+        ctx.fillStyle = stippleColor;
+        for (let i = 0; i < 8; i++) {
+          const rx = (pseudoNoise(c * 11 + i, r * 13) - 0.5) * (HEX_RADIUS * 1.3);
+          const ry = (pseudoNoise(c * 7 + i, r * 17) - 0.5) * (HEX_RADIUS * 1.2);
+          ctx.fillRect(Math.round(x + rx), Math.round(y + ry), 2, 2);
+        }
+        if (tile.biome === BIOMES.GRASSLAND && !isDimmed) {
+          ctx.fillStyle = '#78db42';
+          const gx = x + (pseudoNoise(c, r) - 0.5) * 20;
+          const gy = y + (pseudoNoise(r, c) - 0.5) * 16;
+          ctx.fillRect(gx, gy, 1, 3);
+          ctx.fillRect(gx + 2, gy - 1, 1, 4);
+        }
+        ctx.restore();
+      }
+
+      // 4. BIOMES SPÉCIALISÉS
+      if (tile.biome === BIOMES.FOREST) {
+        drawCiv2Forest(ctx, x, y, isDimmed, c, r);
+      } else if (tile.biome === BIOMES.HILLS) {
+        drawCiv2Hills(ctx, x, y, isDimmed, c, r);
+      } else if (tile.biome === BIOMES.MOUNTAIN) {
+        drawCiv2Mountains(ctx, x, y, isDimmed, c, r);
+      } else if (tile.biome === BIOMES.DESERT) {
+        drawCiv2DesertDunes(ctx, x, y, isDimmed, c, r);
+      }
+    }
+
+    function drawCiv2Forest(ctx, x, y, isDimmed, c, r) {
+      const treePositions = [
+        { dx: -3, dy: -10, size: 8.5, type: 'oak' },
+        { dx: 9, dy: -7, size: 7.5, type: 'pine' },
+        { dx: -11, dy: -4, size: 7.0, type: 'oak' },
+        { dx: 11, dy: 3, size: 8.0, type: 'oak' },
+        { dx: -12, dy: 6, size: 7.5, type: 'pine' },
+        { dx: -1, dy: 6, size: 9.0, type: 'oak' },
+        { dx: 4, dy: 12, size: 7.0, type: 'pine' }
+      ];
+
+      ctx.save();
+
+      for (const pos of treePositions) {
+        const tx = Math.round(x + pos.dx);
+        const ty = Math.round(y + pos.dy);
+        const sz = pos.size;
+
+        ctx.fillStyle = 'rgba(8, 20, 8, 0.48)';
+        ctx.beginPath();
+        ctx.ellipse(tx + 2, ty + 4, sz * 0.95, sz * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#26170a' : '#452a13';
+        ctx.fillRect(tx - 1.5, ty - 2, 3, sz * 0.85);
+
+        if (pos.type === 'pine') {
+          const pineLevels = [
+            { yOff: -sz * 0.4, w: sz * 0.9, h: sz * 0.5 },
+            { yOff: -sz * 0.7, w: sz * 0.7, h: sz * 0.45 },
+            { yOff: -sz * 1.0, w: sz * 0.45, h: sz * 0.4 }
+          ];
+          for (const lvl of pineLevels) {
+            ctx.fillStyle = isDimmed ? '#102812' : '#1a481c';
+            ctx.beginPath();
+            ctx.moveTo(tx, ty + lvl.yOff - lvl.h);
+            ctx.lineTo(tx + lvl.w, ty + lvl.yOff);
+            ctx.lineTo(tx - lvl.w, ty + lvl.yOff);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = isDimmed ? '#1a3d1c' : '#2f7a32';
+            ctx.beginPath();
+            ctx.moveTo(tx, ty + lvl.yOff - lvl.h);
+            ctx.lineTo(tx, ty + lvl.yOff);
+            ctx.lineTo(tx - lvl.w, ty + lvl.yOff);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else {
+          ctx.fillStyle = isDimmed ? '#112a0d' : '#1c4a16';
+          ctx.beginPath();
+          ctx.arc(tx, ty - sz * 0.6, sz * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isDimmed ? '#1a3e14' : '#2e7523';
+          ctx.beginPath();
+          ctx.arc(tx - 1, ty - sz * 0.75, sz * 0.65, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isDimmed ? '#26541e' : '#4ba332';
+          ctx.beginPath();
+          ctx.arc(tx - 1.5, ty - sz * 0.9, sz * 0.42, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = isDimmed ? '#336e29' : '#72ce48';
+          ctx.beginPath();
+          ctx.arc(tx - 1, ty - sz * 1.0, sz * 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawCiv2Hills(ctx, x, y, isDimmed, c, r) {
+      const hillMounds = [
+        { hx: x - 11, hy: y + 3, w: 17, h: 12, rockLayers: 3 },
+        { hx: x + 10, hy: y + 7, w: 15, h: 11, rockLayers: 2 },
+        { hx: x - 1, hy: y - 8, w: 16, h: 11, rockLayers: 3 }
+      ];
+
+      ctx.save();
+
+      for (const m of hillMounds) {
+        ctx.fillStyle = 'rgba(25, 18, 5, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(m.hx + 2, m.hy + 4, m.w * 1.05, m.h * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#352512' : '#584020';
+        ctx.beginPath();
+        ctx.ellipse(m.hx, m.hy, m.w, m.h, 0, 0, Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#544222' : '#a48444';
+        ctx.beginPath();
+        ctx.ellipse(m.hx, m.hy, m.w, m.h, 0, Math.PI, 0);
+        ctx.fill();
+
+        ctx.strokeStyle = isDimmed ? '#241a0b' : '#4a3416';
+        ctx.lineWidth = 1.3;
+        for (let l = 1; l <= m.rockLayers; l++) {
+          const ly = m.hy - (m.h * 0.25 * l);
+          const lw = m.w * (1 - l * 0.22);
+          ctx.beginPath();
+          ctx.ellipse(m.hx, ly, lw, m.h * 0.35, 0, Math.PI * 0.9, Math.PI * 0.1);
+          ctx.stroke();
+        }
+
+        ctx.fillStyle = isDimmed ? '#344c18' : '#5a8e2e';
+        ctx.beginPath();
+        ctx.arc(m.hx - 3, m.hy - m.h * 0.45, 3.5, 0, Math.PI * 2);
+        ctx.arc(m.hx + 2, m.hy - m.h * 0.4, 2.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawCiv2Mountains(ctx, x, y, isDimmed, c, r) {
+      const peaks = [
+        { mx: x - 10, my: y + 11, bw: 19, h: 28, snowRatio: 0.52 },
+        { mx: x + 11, my: y + 13, bw: 17, h: 24, snowRatio: 0.48 },
+        { mx: x + 1, my: y - 2, bw: 21, h: 32, snowRatio: 0.58 }
+      ];
+
+      ctx.save();
+
+      for (const p of peaks) {
+        ctx.fillStyle = isDimmed ? '#242a32' : '#3f4752';
+        ctx.beginPath();
+        ctx.moveTo(p.mx, p.my - p.h);
+        ctx.lineTo(p.mx + p.bw, p.my);
+        ctx.lineTo(p.mx, p.my + 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#424c58' : '#768393';
+        ctx.beginPath();
+        ctx.moveTo(p.mx, p.my - p.h);
+        ctx.lineTo(p.mx - p.bw, p.my);
+        ctx.lineTo(p.mx, p.my + 3);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = isDimmed ? '#161a20' : '#232932';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(p.mx, p.my - p.h);
+        ctx.lineTo(p.mx + 0.5, p.my + 3);
+        ctx.stroke();
+
+        const snowH = p.h * p.snowRatio;
+        ctx.fillStyle = isDimmed ? '#7a8e9e' : '#9dc0dc';
+        ctx.beginPath();
+        ctx.moveTo(p.mx, p.my - p.h);
+        ctx.lineTo(p.mx + p.bw * 0.48, p.my - p.h + snowH * 1.05);
+        ctx.lineTo(p.mx, p.my - p.h + snowH * 0.95);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#c2d0dc' : '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(p.mx, p.my - p.h);
+        ctx.lineTo(p.mx - p.bw * 0.48, p.my - p.h + snowH);
+        ctx.lineTo(p.mx - p.bw * 0.15, p.my - p.h + snowH * 0.75);
+        ctx.lineTo(p.mx + p.bw * 0.15, p.my - p.h + snowH * 0.85);
+        ctx.lineTo(p.mx + p.bw * 0.45, p.my - p.h + snowH * 0.98);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawCiv2DesertDunes(ctx, x, y, isDimmed, c, r) {
+      ctx.save();
+
+      const dunes = [
+        { dx: x - 7, dy: y + 4, w: 15, h: 5.5, rot: -0.15 },
+        { dx: x + 8, dy: y - 5, w: 13, h: 4.8, rot: 0.18 },
+        { dx: x - 4, dy: y - 10, w: 11, h: 4.2, rot: -0.08 }
+      ];
+
+      for (const d of dunes) {
+        ctx.fillStyle = isDimmed ? '#523a16' : '#9c732b';
+        ctx.beginPath();
+        ctx.ellipse(d.dx + 1, d.dy + 1.5, d.w, d.h, d.rot, 0, Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = isDimmed ? '#76592a' : '#edd07a';
+        ctx.beginPath();
+        ctx.ellipse(d.dx, d.dy, d.w, d.h, d.rot, Math.PI, 0);
+        ctx.fill();
+
+        ctx.strokeStyle = isDimmed ? '#422f12' : '#846022';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(d.dx, d.dy, d.w, d.h, d.rot, Math.PI * 0.95, Math.PI * 0.05);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = isDimmed ? 'rgba(90, 60, 20, 0.35)' : 'rgba(215, 175, 80, 0.45)';
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      ctx.moveTo(x - 14, y + 12); ctx.lineTo(x - 4, y + 10);
+      ctx.moveTo(x + 2, y + 14); ctx.lineTo(x + 12, y + 12);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawCiv2Resource(ctx, x, y, res, isDimmed) {
+      ctx.save();
+      const icon = res.icon || '🌾';
+      const rx = x - 12;
+      const ry = y - 10;
+      ctx.font = '16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(0,0,0,0.6)';
+      ctx.fillText(icon, rx + 1, ry + 1);
+      ctx.fillText(icon, rx, ry);
+      ctx.restore();
+    }
+
+    function drawCiv2GoodyHut(ctx, x, y, isDimmed) {
+      ctx.save();
+      const hx = x;
+      const hy = y + 2;
+
+      // Ground shadow
+      ctx.fillStyle = 'rgba(10, 10, 5, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(hx, hy + 8, 12, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Mud walls
+      ctx.fillStyle = isDimmed ? '#4a3318' : '#82592d';
+      ctx.fillRect(hx - 8, hy - 2, 16, 10);
+
+      // Doorway
+      ctx.fillStyle = '#140c06';
+      ctx.fillRect(hx - 2.5, hy + 1, 5, 7);
+
+      // Conical thatched roof
+      ctx.fillStyle = isDimmed ? '#6e5628' : '#d4aa48';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - 14);
+      ctx.lineTo(hx + 11, hy - 1);
+      ctx.lineTo(hx - 11, hy - 1);
+      ctx.closePath();
+      ctx.fill();
+
+      // Roof thatch lines
+      ctx.strokeStyle = isDimmed ? '#403012' : '#8a6a22';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - 14); ctx.lineTo(hx - 6, hy - 1);
+      ctx.moveTo(hx, hy - 14); ctx.lineTo(hx, hy - 1);
+      ctx.moveTo(hx, hy - 14); ctx.lineTo(hx + 6, hy - 1);
+      ctx.stroke();
+
+      // Small tribal smoke puff
+      if (!isDimmed) {
+        ctx.fillStyle = 'rgba(230, 230, 230, 0.6)';
+        ctx.beginPath();
+        ctx.arc(hx + 1, hy - 17, 1.8, 0, Math.PI * 2);
+        ctx.arc(hx + 3, hy - 21, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawCiv2CityBuilding(ctx, cx, cy, city, factionColor) {
+      ctx.save();
+      const isLarge = city.pop >= 4;
+
+      if (isLarge) {
+        ctx.fillStyle = '#c49058';
+        ctx.fillRect(cx - 20, cy - 8, 40, 16);
+        ctx.strokeStyle = '#6e4518';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 20, cy - 8, 40, 16);
+
+        ctx.fillStyle = '#deb078';
+        ctx.fillRect(cx - 14, cy - 18, 28, 11);
+        ctx.strokeRect(cx - 14, cy - 18, 28, 11);
+
+        ctx.fillStyle = '#eed098';
+        ctx.fillRect(cx - 7, cy - 25, 14, 8);
+        ctx.strokeRect(cx - 7, cy - 25, 14, 8);
+
+        ctx.fillStyle = '#1c1208';
+        ctx.beginPath();
+        ctx.arc(cx, cy + 2, 4, Math.PI, 0);
+        ctx.lineTo(cx + 4, cy + 8);
+        ctx.lineTo(cx - 4, cy + 8);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.fillStyle = factionColor;
+        ctx.fillRect(cx - 1, cy - 32, 2, 8);
+        ctx.beginPath();
+        ctx.moveTo(cx + 1, cy - 32);
+        ctx.lineTo(cx + 9, cy - 28);
+        ctx.lineTo(cx + 1, cy - 24);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillStyle = '#c89c6c';
+        ctx.fillRect(cx - 15, cy - 8, 14, 15);
+        ctx.strokeStyle = '#5a3b1a';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cx - 15, cy - 8, 14, 15);
+
+        ctx.fillStyle = '#dfb586';
+        ctx.fillRect(cx + 1, cy - 14, 15, 21);
+        ctx.strokeRect(cx + 1, cy - 14, 15, 21);
+
+        ctx.fillStyle = '#dfb586';
+        ctx.fillRect(cx + 1, cy - 17, 4, 4);
+        ctx.fillRect(cx + 12, cy - 17, 4, 4);
+
+        ctx.fillStyle = '#1c1208';
+        ctx.fillRect(cx - 10, cy, 4, 7);
+        ctx.fillRect(cx + 6, cy - 6, 4, 5);
+
+        ctx.fillStyle = factionColor;
+        ctx.fillRect(cx + 8, cy - 23, 2, 7);
+        ctx.fillRect(cx + 10, cy - 23, 6, 4);
+      }
+      ctx.restore();
+    }
+
+    function drawCiv2CityLabel(ctx, cx, cy, city, factionColor) {
+      ctx.save();
+      const labelY = cy - 32;
+      const popBoxWidth = 16;
+      const popBoxHeight = 16;
+      const popBoxX = cx - 38;
+      const popBoxY = labelY - 8;
+
+      ctx.fillStyle = 'rgba(0,0,0,0.8)';
+      ctx.fillRect(popBoxX + 1, popBoxY + 1, popBoxWidth, popBoxHeight);
+
+      ctx.fillStyle = '#228b22';
+      ctx.fillRect(popBoxX, popBoxY, popBoxWidth, popBoxHeight);
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(popBoxX, popBoxY, popBoxWidth, popBoxHeight);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(city.pop, popBoxX + popBoxWidth / 2, popBoxY + popBoxHeight / 2);
+
+      const nameX = cx + 2;
+      const nameY = labelY;
+
+      ctx.font = 'bold 14px "Cinzel", "Georgia", "Times New Roman", serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 3.5;
+      ctx.strokeText(city.name, nameX, nameY);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(city.name, nameX, nameY);
+      ctx.restore();
+    }
+
+    function drawHeraldicShield(ctx, sx, sy, fillColor) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(sx - 13, sy - 14);
+      ctx.lineTo(sx + 13, sy - 14);
+      ctx.lineTo(sx + 13, sy + 2);
+      ctx.quadraticCurveTo(sx + 13, sy + 15, sx, sy + 18);
+      ctx.quadraticCurveTo(sx - 13, sy + 15, sx - 13, sy + 2);
+      ctx.closePath();
+
+      ctx.fillStyle = fillColor;
+      ctx.fill();
+      ctx.strokeStyle = '#f1c40f';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function shadeColor(color, percent) {
+      let num = parseInt(color.replace("#",""),16),
+      amt = Math.round(2.55 * percent),
+      R = (num >> 16) + amt,
+      B = (num >> 8 & 0x00FF) + amt,
+      G = (num & 0x0000FF) + amt;
+      return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (B<255?B<1?0:B:255)*0x100 + (G<255?G<1?0:G:255)).toString(16).slice(1);
+    }
+
+    /* ==========================================================================
+       14. SAVE & LOAD SYSTEM (Local & JSON Export/Import)
+       ========================================================================== */
+
+    function serializeGameState() {
+      return {
+        turn: gameState.turn,
+        playerGold: gameState.playerGold,
+        nextUnitId: nextUnitId,
+        nextCityId: nextCityId,
+        fogMap: gameState.fogMap,
+        grid: gameState.grid.map(row => row.map(tile => ({
+          col: tile.col,
+          row: tile.row,
+          biomeKey: tile.biome.id,
+          resourceKey: tile.resource ? tile.resource.id : null,
+          owner: tile.owner,
+          cityId: tile.cityId,
+          hasRoad: tile.hasRoad,
+          hasHut: tile.hasHut,
+          variation: tile.variation
+        }))),
+        units: gameState.units.map(u => ({
+          id: u.id,
+          typeKey: u.type.id.toUpperCase(),
+          factionId: u.factionId,
+          col: u.col,
+          row: u.row,
+          hp: u.hp,
+          maxHp: u.maxHp,
+          moves: u.moves,
+          isGuarding: u.isGuarding
+        })),
+        cities: gameState.cities.map(c => ({
+          id: c.id,
+          name: c.name,
+          factionId: c.factionId,
+          col: c.col,
+          row: c.row,
+          pop: c.pop,
+          food: c.food,
+          productionStored: c.productionStored,
+          curProdType: c.isProducingBuilding ? 'BUILDING' : 'UNIT',
+          curProdKey: c.currentProduction ? c.currentProduction.id.toUpperCase() : null,
+          isProducingBuilding: c.isProducingBuilding,
+          buildings: c.buildings,
+          specialists: c.specialists,
+          tradeRoutes: c.tradeRoutes,
+          territoryCoords: c.territory.map(t => ({ col: t.col, row: t.row }))
+        }))
+      };
+    }
+
+    function deserializeGameState(data) {
+      try {
+        gameState.turn = data.turn || 1;
+        gameState.playerGold = data.playerGold || 50;
+        nextUnitId = data.nextUnitId || 100;
+        nextCityId = data.nextCityId || 100;
+        gameState.fogMap = data.fogMap;
+
+        // Restore Grid
+        gameState.grid = data.grid.map(row => row.map(t => {
+          const biome = BIOMES[t.biomeKey] || BIOMES.PLAINS;
+          const resource = t.resourceKey ? SPECIAL_RESOURCES[t.resourceKey] : null;
+          return {
+            col: t.col,
+            row: t.row,
+            biome: biome,
+            resource: resource,
+            owner: t.owner,
+            cityId: t.cityId,
+            hasRoad: !!t.hasRoad,
+            hasHut: !!t.hasHut,
+            variation: t.variation || 0
+          };
+        }));
+
+        // Restore Units
+        gameState.units = data.units.map(u => {
+          const type = UNIT_TYPES[u.typeKey] || UNIT_TYPES.WARRIOR;
+          const unit = new Unit(type, u.factionId, u.col, u.row);
+          unit.id = u.id;
+          unit.hp = u.hp;
+          unit.maxHp = u.maxHp;
+          unit.moves = u.moves;
+          unit.isGuarding = u.isGuarding;
+          return unit;
+        });
+
+        // Restore Cities
+        gameState.cities = data.cities.map(c => {
+          const city = new City(c.name, c.factionId, c.col, c.row);
+          city.id = c.id;
+          city.pop = c.pop;
+          city.food = c.food;
+          city.productionStored = c.productionStored;
+          city.isProducingBuilding = c.isProducingBuilding;
+          city.buildings = c.buildings || [];
+          city.specialists = c.specialists || { scientists: 0, taxmen: 0, entertainers: 0 };
+          city.tradeRoutes = c.tradeRoutes || [];
+
+          if (c.curProdType === 'BUILDING' && c.curProdKey) {
+            city.currentProduction = BUILDINGS[c.curProdKey] || BUILDINGS.GRANARY;
+          } else if (c.curProdKey) {
+            city.currentProduction = UNIT_TYPES[c.curProdKey] || UNIT_TYPES.WARRIOR;
+          }
+
+          // Restore territory
+          city.territory = [];
+          if (c.territoryCoords) {
+            for (const coord of c.territoryCoords) {
+              if (gameState.grid[coord.row] && gameState.grid[coord.row][coord.col]) {
+                city.territory.push(gameState.grid[coord.row][coord.col]);
+              }
+            }
+          }
+          return city;
+        });
+
+        gameState.selectedTile = null;
+        gameState.selectedUnit = null;
+        gameState.selectedCity = null;
+        gameState.reachableTiles = [];
+        gameState.attackableTargets = [];
+
+        updateFogOfWar();
+        updateHUD();
+        updateInspector();
+        drawGame();
+        return true;
+      } catch (err) {
+        console.error("Save load error:", err);
+        return false;
+      }
+    }
+
+    function saveGameToStorage(key = 'civ_quick_save', notify = true) {
+      const data = serializeGameState();
+      localStorage.setItem(key, JSON.stringify(data));
+      if (notify) {
+        showToast("Partie sauvegardée dans le navigateur !", "💾");
+        addLog("💾 Sauvegarde de la partie effectuée.", "info");
+      }
+    }
+
+    function loadGameFromStorage(key = 'civ_quick_save') {
+      const raw = localStorage.getItem(key);
+      if (!raw) {
+        showToast("Aucune sauvegarde trouvée !", "⚠️");
+        return;
+      }
+      const success = deserializeGameState(JSON.parse(raw));
+      if (success) {
+        showToast("Partie restaurée avec succès !", "📂");
+        addLog(`📂 Partie chargée (Tour ${gameState.turn}).`, "info");
+      } else {
+        showToast("Erreur lors du chargement de la sauvegarde.", "❌");
+      }
+    }
+
+    function exportSaveToFile() {
+      const data = serializeGameState();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `civilization_save_tour${gameState.turn}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Fichier de sauvegarde exporté !", "⬇️");
+    }
+
+    function importSaveFromFile(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const ok = deserializeGameState(parsed);
+          if (ok) {
+            showToast("Sauvegarde importée avec succès !", "⬆️");
+            addLog(`⬆️ Sauvegarde importée depuis fichier (Tour ${gameState.turn}).`, "info");
+          } else {
+            showToast("Format de fichier invalide.", "❌");
+          }
+        } catch (err) {
+          showToast("Erreur de lecture du fichier JSON.", "❌");
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    /* ==========================================================================
+       15. EVENT LISTENERS & MODAL MANAGEMENT
+       ========================================================================== */
+
+    window.addEventListener('resize', resizeCanvas);
+
+    canvas.addEventListener('mousedown', (e) => {
+      gameState.camera.isDragging = true;
+      gameState.camera.dragStartX = e.clientX - gameState.camera.x;
+      gameState.camera.dragStartY = e.clientY - gameState.camera.y;
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (gameState.camera.isDragging) {
+        gameState.camera.x = e.clientX - gameState.camera.dragStartX;
+        gameState.camera.y = e.clientY - gameState.camera.dragStartY;
+        drawGame();
+      }
+    });
+
+    window.addEventListener('mouseup', (e) => {
+      if (!gameState.camera.isDragging) return;
+      const movedDist = Math.hypot(
+        (e.clientX - gameState.camera.dragStartX) - gameState.camera.x,
+        (e.clientY - gameState.camera.dragStartY) - gameState.camera.y
+      );
+      gameState.camera.isDragging = false;
+
+      if (movedDist < 5) {
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left - gameState.camera.x;
+        const clickY = e.clientY - rect.top - gameState.camera.y;
+        const { col, row } = pixelToHex(clickX, clickY);
+        selectTile(col, row);
+      }
+    });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveGameToStorage();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        loadGameFromStorage();
+      } else if (e.key === 'F1') {
+        e.preventDefault();
+        toggleDocModal();
+      } else if (e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        openStartScreen();
+      } else if (e.code === 'Space' || e.code === 'Enter') {
+        e.preventDefault();
+        nextTurn();
+      } else if (e.code === 'Escape') {
+        deselectUnit();
+        document.getElementById('modal-doc').style.display = 'none';
+        document.getElementById('modal-start').style.display = 'none';
+      }
+    });
+
+    // Start Screen & Civ Selection UI
+    const modalStart = document.getElementById('modal-start');
+
+    function openStartScreen() {
+      initCivSelection();
+      modalStart.style.display = 'flex';
+    }
+
+    function initCivSelection() {
+      const grid = document.getElementById('civ-select-grid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      for (const [key, civ] of Object.entries(CIVILIZATIONS)) {
+        const card = document.createElement('div');
+        const isSelected = key === selectedCivKey;
+        card.className = `civ-select-card ${isSelected ? 'selected' : ''}`;
+        card.style.borderLeft = `5px solid ${civ.color}`;
+
+        card.innerHTML = `
+          <div class="civ-card-badge">
+            <div class="civ-card-flag" style="background: ${civ.color};">${civ.flag}</div>
+            <div class="civ-card-names">
+              <h3>${civ.name}</h3>
+              <div class="civ-card-leader">👑 ${civ.leader}</div>
+            </div>
+          </div>
+          <div style="font-size: 11px; color: #a0aec0; font-style: italic;">« ${civ.title} »</div>
+          <div class="civ-card-trait" style="border-left-color: ${civ.color};">
+            <div class="civ-card-trait-name">🌟 ${civ.trait}</div>
+            <div class="civ-card-trait-desc">${civ.description}</div>
+          </div>
+          <div class="civ-card-footer">
+            <span>🏛️ Capitale : <b>${civ.cityName}</b></span>
+            <span style="color: ${civ.color}; font-weight: bold;">${isSelected ? '✓ Choisi' : 'Sélectionner'}</span>
+          </div>
+        `;
+
+        card.onclick = () => {
+          selectedCivKey = key;
+          document.getElementById('start-selected-civ-name').textContent = civ.name;
+          document.querySelectorAll('.civ-select-card').forEach(c => c.classList.remove('selected'));
+          card.classList.add('selected');
+          initCivSelection();
+        };
+
+        grid.appendChild(card);
+      }
+
+      const selectedCiv = CIVILIZATIONS[selectedCivKey] || Object.values(CIVILIZATIONS)[0];
+      if (selectedCiv) {
+        document.getElementById('start-selected-civ-name').textContent = selectedCiv.name;
+      }
+    }
+
+    document.getElementById('btn-confirm-start').addEventListener('click', () => {
+      modalStart.style.display = 'none';
+      initGame(selectedCivKey);
+      drawGame();
+      showToast(`Vous dirigez l'illustre ${CIVILIZATIONS[selectedCivKey].name} !`, CIVILIZATIONS[selectedCivKey].flag);
+    });
+
+    document.getElementById('btn-open-start').addEventListener('click', openStartScreen);
+    const civBadgeBtn = document.getElementById('btn-civ-badge');
+    if (civBadgeBtn) civBadgeBtn.addEventListener('click', openStartScreen);
+
+    // Caravan Actions
+    function establishTradeRouteFromUnit() {
+      const unit = gameState.selectedUnit;
+      if (!unit || !unit.type.canTrade) return;
+
+      const nearCity = gameState.cities.find(c => getDistance(unit.col, unit.row, c.col, c.row) <= 1);
+      if (!nearCity) {
+        showToast("La caravane doit être sur ou adjacente à une cité !", "⚠️");
+        return;
+      }
+
+      const playerCities = gameState.cities.filter(c => c.factionId === FACTIONS.PLAYER.id);
+      const homeCity = playerCities[0] || nearCity;
+
+      homeCity.tradeRoutes = homeCity.tradeRoutes || [];
+      if (homeCity.tradeRoutes.length >= 3) {
+        showToast("Cette cité a déjà 3 routes commerciales !", "⚠️");
+        return;
+      }
+
+      homeCity.tradeRoutes.push({ destCityName: nearCity.name, goldBonus: 3, scienceBonus: 2 });
+      gameState.playerGold += 35;
+      addLog(`🐪 <b>Route Commerciale Établie</b> entre ${homeCity.name} et ${nearCity.name} ! (+3 🪙 / +2 🔬 par tour et prime de +35 Or)`, 'city');
+      showToast(`Route établie ! +35 🪙 immédiats & +3 🪙/tour`, '🐪');
+
+      gameState.units = gameState.units.filter(u => u !== unit);
+      deselectUnit();
+      updateHUD();
+      updateInspector();
+      drawGame();
+    }
+
+    function helpWonderFromUnit() {
+      const unit = gameState.selectedUnit;
+      if (!unit || !unit.type.canTrade) return;
+
+      const nearCity = gameState.cities.find(c => getDistance(unit.col, unit.row, c.col, c.row) <= 1 && c.factionId === FACTIONS.PLAYER.id);
+      if (!nearCity) {
+        showToast("La caravane doit être dans une de vos cités !", "⚠️");
+        return;
+      }
+
+      nearCity.productionStored += 40;
+      addLog(`🐪 <b>Cargaison livrée</b> à ${nearCity.name} ! (+40 🔨 de production immédiate)`, 'city');
+      showToast(`+40 🔨 livrés au chantier de ${nearCity.name} !`, '🏛️');
+
+      if (nearCity.currentProduction && nearCity.productionStored >= nearCity.currentProduction.cost) {
+        nearCity.completeProduction();
+      }
+
+      gameState.units = gameState.units.filter(u => u !== unit);
+      deselectUnit();
+      updateHUD();
+      updateInspector();
+      drawGame();
+    }
+
+    // Buttons UI
+    document.getElementById('btn-next-turn').addEventListener('click', nextTurn);
+    document.getElementById('btn-found-city').addEventListener('click', foundCityWithSelectedUnit);
+    document.getElementById('btn-trade-route').addEventListener('click', establishTradeRouteFromUnit);
+    document.getElementById('btn-help-wonder').addEventListener('click', helpWonderFromUnit);
+    document.getElementById('btn-skip-unit').addEventListener('click', () => {
+      if (gameState.selectedUnit) {
+        gameState.selectedUnit.moves = 0;
+        deselectUnit();
+      }
+    });
+
+    // Specialist buttons
+    document.getElementById('btn-sci-plus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('scientists', 1);
+    });
+    document.getElementById('btn-sci-minus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('scientists', -1);
+    });
+    document.getElementById('btn-tax-plus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('taxmen', 1);
+    });
+    document.getElementById('btn-tax-minus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('taxmen', -1);
+    });
+    document.getElementById('btn-ent-plus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('entertainers', 1);
+    });
+    document.getElementById('btn-ent-minus').addEventListener('click', () => {
+      if (gameState.selectedCity) gameState.selectedCity.adjustSpecialist('entertainers', -1);
+    });
+
+    // Save & Load UI
+    document.getElementById('btn-quick-save').addEventListener('click', () => saveGameToStorage());
+    document.getElementById('btn-quick-load').addEventListener('click', () => loadGameFromStorage());
+    document.getElementById('btn-export-save').addEventListener('click', exportSaveToFile);
+    document.getElementById('file-import-save').addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) {
+        importSaveFromFile(e.target.files[0]);
+      }
+    });
+
+    // Modal Civilopédia
+    const modalDoc = document.getElementById('modal-doc');
+    function toggleDocModal() {
+      modalDoc.style.display = modalDoc.style.display === 'flex' ? 'none' : 'flex';
+    }
+    document.getElementById('btn-open-doc').addEventListener('click', toggleDocModal);
+    document.getElementById('btn-close-doc').addEventListener('click', () => {
+      modalDoc.style.display = 'none';
+    });
+    modalDoc.addEventListener('click', (e) => {
+      if (e.target === modalDoc) modalDoc.style.display = 'none';
+    });
+
+    // Tab Navigation in Civilopédia
+    document.querySelectorAll('.doc-nav-item').forEach(item => {
+      item.addEventListener('click', () => {
+        document.querySelectorAll('.doc-nav-item').forEach(i => i.classList.remove('active'));
+        document.querySelectorAll('.doc-tab-pane').forEach(p => p.style.display = 'none');
+
+        item.classList.add('active');
+        const tabId = item.getAttribute('data-tab');
+        const pane = document.getElementById(`tab-${tabId}`);
+        if (pane) pane.style.display = 'block';
+      });
+    });
+
+    // Initialize game on load
+    initCivSelection();
+    initGame('ROME');
+    resizeCanvas();
+  </script>
+</body>
+</html>

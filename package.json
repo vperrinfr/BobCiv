@@ -1,0 +1,12 @@
+{
+  "name": "civilization-ii-web",
+  "version": "1.0.0",
+  "description": "Prototype 4X au tour par tour inspiré de Civilization II en architecture Client / Serveur",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["civilization", "4x", "turn-based", "strategy", "game", "nodejs"],
+  "author": "Bob AI",
+  "license": "MIT"
+}
