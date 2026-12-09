@@ -581,7 +581,7 @@ window.addEventListener('mouseup', (e) => {
     const rect = canvas.getBoundingClientRect();
     const clickX = e.clientX - rect.left - camera.x;
     const clickY = e.clientY - rect.top - camera.y;
-    const { col, row } = pixelToHex(clickX, clickY, clientState.grid, clientState.grid[0].length, clientState.grid.length);
+    const { col, row } = pixelToHex(clickX, clickY, clientState.grid[0].length, clientState.grid.length);
     handleTileClick(col, row);
   }
 });
